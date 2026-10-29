@@ -2,7 +2,7 @@
 
 Fork of FFmpeg that encodes video for the Atari STE. The `stvq` encoder writes 8×8 bitplane tiles with a persistent codebook; the `stv` muxer packs them into an IFF `FORM STVQ` file, with optional 12517 Hz 8-bit mono sound. Upstream FFmpeg's own readme is [README-ffmpeg.md](README-ffmpeg.md).
 
-The encoder only accepts `pal8` with at most 16 colors. `tools/stv-prep.sh` does that reduction: it cuts the video into scenes, picks 16 STe pens and Bayer weights per scene (`sthist`, `stv-palopt`), dithers with `stdither`, and encodes.
+The encoder only accepts `pal8` with at most 16 colors. `tools/stv-prep.sh` does that reduction: it cuts the video into scenes, picks 16 STe pens and Bayer weights per scene (`sthist`, `stv-palopt`), dithers with `stdither`, and encodes. Pen 0 is black and the other pens are ordered by brightness.
 
 ## Build
 

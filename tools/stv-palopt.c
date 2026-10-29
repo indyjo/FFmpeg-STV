@@ -22,6 +22,7 @@
  * Reads a histogram written by the sthist filter and writes a solution for
  * the stdither filter: 16 STe pens chosen by simulated annealing (the
  * palette-opt cost and schedule) and a Bayer weight row for every cell.
+ * Pen 0 is black. Pens 1..15 are ordered by luma, then by color word.
  */
 
 #include <float.h>
@@ -182,13 +183,53 @@ static void commit(Opt *p, int k, uint16_t ste, int nb_affected)
         p->st[p->affected[n]] = p->trial[n];
 }
 
+/* Rec.601 luma of the linear 4-bit guns. Pen 0 is excluded: it stays black. */
+static int pen_luma(uint16_t ste)
+{
+    return 299 * (ste >> 8 & 15) + 587 * (ste >> 4 & 15) + 114 * (ste & 15);
+}
+
+/* Keep a continued palette's other colors when pen 0 was not already black. */
+static void pin_black(Opt *p)
+{
+    const uint16_t displaced = p->pens[0];
+
+    set_pen(p, 0, 0);
+    if (!displaced)
+        return;
+    for (int k = 1; k < STD_NB_PENS; k++) {
+        if (p->pens[k] == 0) {
+            set_pen(p, k, displaced);
+            return;
+        }
+    }
+}
+
+static void order_pens(Opt *p)
+{
+    for (int i = 2; i < STD_NB_PENS; i++) {
+        const uint16_t ste = p->pens[i];
+        const int y = pen_luma(ste);
+        int j = i;
+
+        while (j > 1) {
+            const int py = pen_luma(p->pens[j - 1]);
+            if (py < y || (py == y && p->pens[j - 1] <= ste))
+                break;
+            set_pen(p, j, p->pens[j - 1]);
+            j--;
+        }
+        set_pen(p, j, ste);
+    }
+}
+
 static int propose(Opt *p, int *k, uint16_t *ste)
 {
     if (xorshift32(&p->rng) & 1) {
         const int c = xorshift32(&p->rng) % 3, shift = 8 - 4 * c;
         const int dir = xorshift32(&p->rng) & 1 ? 1 : -1;
         int v;
-        *k = xorshift32(&p->rng) % STD_NB_PENS;
+        *k = 1 + xorshift32(&p->rng) % (STD_NB_PENS - 1);
         v = (p->pens[*k] >> shift & 15) + dir;
         if (v < 0 || v > 15)
             return 0;
@@ -204,7 +245,7 @@ static int propose(Opt *p, int *k, uint16_t *ste)
             if (r <= 0)
                 break;
         }
-        *k = xorshift32(&p->rng) % STD_NB_PENS;
+        *k = 1 + xorshift32(&p->rng) % (STD_NB_PENS - 1);
         *ste = ff_stdither_rgb_to_ste((const float[3]){ p->t[i].rgb[0] / 255.0f,
                                                         p->t[i].rgb[1] / 255.0f,
                                                         p->t[i].rgb[2] / 255.0f });
@@ -481,7 +522,7 @@ static void init_pens(Opt *p)
     for (int i = 0; i < p->nb_t; i++)
         mind[i] = dist_sq(p->t[i].m, mean);
 
-    while (nb < STD_NB_PENS && nb < p->nb_t) {
+    while (nb < STD_NB_PENS - 1 && nb < p->nb_t) {
         int best = -1;
         double score = -1;
         for (int i = 0; i < p->nb_t; i++) {
@@ -518,14 +559,15 @@ static void init_pens(Opt *p)
     }
     av_free(mind);
 
-    for (int k = 0; k < STD_NB_PENS; k++) {
+    set_pen(p, 0, 0);
+    for (int k = 1; k < STD_NB_PENS; k++) {
         float gray[3];
-        if (k >= nb) {
+        if (k - 1 >= nb) {
             const float v = powf(k / 15.0f, p->metric.gamma);
             gray[0] = p->metric.y_scale * v;
             gray[1] = gray[2] = 0;
         }
-        set_pen(p, k, snap_unused(p, k < nb ? ctr[k] : gray, k));
+        set_pen(p, k, snap_unused(p, k - 1 < nb ? ctr[k - 1] : gray, k));
     }
 }
 
@@ -752,13 +794,15 @@ int main(int argc, char **argv)
     } else {
         init_pens(&p);
     }
+    pin_black(&p);
     if (!o.weights_only) {
         int it;
         anneal(&p, &it);
         iterations += it;
     }
+    order_pens(&p);
 
-    /* Final weights at the output pattern. */
+    /* Final weights at the output pattern. Pens are already ordered. */
     p.solver.pattern = o.pattern;
     sol.targets    = av_calloc(p.nb_t, sizeof(*sol.targets));
     sol.cell_ranks = av_malloc_array(nb_pt, sizeof(*sol.cell_ranks));

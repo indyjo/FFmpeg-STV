@@ -23579,7 +23579,8 @@ ffmpeg -i main.mpg -i ref.mkv -lavfi  "[0:v]settb=AVTB,setpts=PTS-STARTPTS[main]
 @section stdither
 
 Map @code{gbrp} video to a 16-color Atari STe palette using a solution
-file written by @command{stv-palopt}. Each pixel is hashed into the same
+file written by @command{stv-palopt}. Pen 0 is black; pens 1–15 are ordered
+by luma. Each pixel is hashed into the same
 metric-space grid the optimizer used; the saved Bayer weight row for that
 cell then selects a pen at the pixel's 2x2 or 4x4 phase. The phase uses
 absolute coordinates so the pattern lines up with STVQ's 8x8 tiles.
