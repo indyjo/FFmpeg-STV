@@ -1,45 +1,38 @@
-# FFmpeg README
+# FFmpeg-STV
 
-FFmpeg is a collection of libraries and tools to process multimedia content
-such as audio, video, subtitles and related metadata.
+Fork of FFmpeg that encodes video for the Atari STE. The `stvq` encoder writes 8×8 bitplane tiles with a persistent codebook; the `stv` muxer packs them into an IFF `FORM STVQ` file, with optional 12517 Hz 8-bit mono sound. Upstream FFmpeg's own readme is [README-ffmpeg.md](README-ffmpeg.md).
 
-## Libraries
+The encoder only accepts `pal8` with at most 16 colors. `tools/stv-prep.sh` does that reduction: it cuts the video into scenes, picks 16 STe pens and Bayer weights per scene (`sthist`, `stv-palopt`), dithers with `stdither`, and encodes.
 
-* `libavcodec` provides implementation of a wider range of codecs.
-* `libavformat` implements streaming protocols, container formats and basic I/O access.
-* `libavutil` includes hashers, decompressors and miscellaneous utility functions.
-* `libavfilter` provides means to alter decoded audio and video through a directed graph of connected filters.
-* `libavdevice` provides an abstraction to access capture and playback devices.
-* `libswresample` implements audio mixing and resampling routines.
-* `libswscale` implements color conversion and scaling routines.
+## Build
 
-## Tools
+x264 is not detected automatically. Install it (`brew install x264`), then configure from a separate build directory:
 
-* [ffmpeg](https://ffmpeg.org/ffmpeg.html) is a command line toolbox to
-  manipulate, convert and stream multimedia content.
-* [ffplay](https://ffmpeg.org/ffplay.html) is a minimalistic multimedia player.
-* [ffprobe](https://ffmpeg.org/ffprobe.html) is a simple analysis tool to inspect
-  multimedia content.
-* Additional small tools such as `aviocat`, `ismindex` and `qt-faststart`.
+```sh
+mkdir build && cd build
+../configure --prefix=$HOME/opt/ffmpeg \
+    --disable-doc --disable-debug --enable-gpl --disable-autodetect \
+    --enable-zlib --enable-audiotoolbox --enable-videotoolbox \
+    --enable-sdl2 --enable-ffplay --enable-libx264
+make -j$(sysctl -n hw.ncpu)
+make install
+```
 
-## Documentation
+`--enable-gpl` is required for libx264. `--enable-libx264` builds both `libx264` and `libx264rgb`. `make install` also installs `stv-palopt` and `stv-prep.sh` next to `ffmpeg`.
 
-The offline documentation is available in the **doc/** directory.
+## Encode
 
-The online documentation is available in the main [website](https://ffmpeg.org)
-and in the [wiki](https://trac.ffmpeg.org).
+```sh
+stv-prep.sh input.mkv output.stv
+```
 
-### Examples
+Analysis, optimization, and encoding can be rerun separately. `-k work` keeps the `.sth` histograms and `.stp` palette files:
 
-Coding examples are available in the **doc/examples** directory.
+```sh
+stv-prep.sh -k work -E thorough input.mkv output.stv
+stv-prep.sh analyze  -P 2x2 input.mkv work
+stv-prep.sh optimize -E normal work
+stv-prep.sh encode   input.mkv work output.stv
+```
 
-## License
-
-FFmpeg codebase is mainly LGPL-licensed with optional components licensed under
-GPL. Please refer to the LICENSE file for detailed information.
-
-## Contributing
-
-Patches should be submitted to [Forgejo](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls) or the [ffmpeg-devel mailing list](https://lists.ffmpeg.org/mailman3/lists/ffmpeg-devel.ffmpeg.org/) using `git format-patch` or `git send-email`. Github pull requests should be avoided because they are not part of our review process and **will be ignored**.
-
-See [https://ffmpeg.org/developer.html](https://ffmpeg.org/developer.html) for more information.
+`-P 4x4` is for gradients and must be chosen at analyze time. `-l` sets the noise/mix blend (default 0.6), `-E` the palette search (`fast`, `normal`, `thorough`), `-q` and `-e` the STVQ encoder. `stv-prep.sh -h` lists the rest.

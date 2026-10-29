@@ -3919,8 +3919,9 @@ ffmpeg -i INPUT -c:v stvq -af aresample=12517,aformat=channel_layouts=mono -c:a 
 @end example
 
 The script @file{tools/stv-prep.sh} turns arbitrary video into suitable
-input: it detects scene cuts, generates one 16-color STE palette per scene,
-applies Bayer dithering and resamples the audio.
+input: it detects scene cuts, optimizes one 16-color STe palette and Bayer
+weights per scene with @command{stv-palopt}, dithers with @code{stdither}
+and resamples the audio.
 
 @anchor{tee}
 @section tee

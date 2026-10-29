@@ -13,6 +13,23 @@ FATE_STV-$(call TRANSCODE, STVQ PCM_S8, STV, LAVFI_INDEV TESTSRC_FILTER TESTSRC2
 fate-stv-roundtrip: CMD = transcode lavfi $(STV_SRC) stv \
     "-c:v stvq -effort fast -quality low -c:a pcm_s8" "-c:v rawvideo -c:a pcm_u8"
 
+# Histogram -> stv-palopt (fixed seed, fast) -> stdither, plus a load/save
+# round trip of the solution file.
+FATE_STV-$(call FILTERFRAMECRC, STHIST STDITHER FORMAT TESTSRC, LAVFI_INDEV FILE_PROTOCOL NULL_MUXER) += fate-stv-dither
+fate-stv-dither: tools/stv-palopt$(EXESUF)
+fate-stv-dither: CMD = \
+    cleanfiles="$${cleanfiles} $${outfile}.sth $${outfile}.stp $${outfile}.stp2 $${outfile}.stp.strip $${outfile}.stp2.strip"; \
+    sth="$$(target_path "$${outfile}.sth")"; \
+    stp="$$(target_path "$${outfile}.stp")"; \
+    stp2="$$(target_path "$${outfile}.stp2")"; \
+    ffmpeg -f lavfi -i "testsrc=s=32x24:r=5:d=1,format=gbrp" -vf sthist=file=$$sth -f null - && \
+    run tools/stv-palopt$(EXESUF) --effort fast --seed 1 --sa-iter 80 -i $$sth -o $$stp && \
+    framecrc -f lavfi -i "testsrc=s=32x24:r=5:d=1,format=gbrp" -vf stdither=file=$$stp && \
+    run tools/stv-palopt$(EXESUF) --weights-only --continue $$stp --seed 1 -i $$sth -o $$stp2 && \
+    grep -ve ^cost -e ^e1 -e ^e2 $$stp  > $${outfile}.stp.strip && \
+    grep -ve ^cost -e ^e1 -e ^e2 $$stp2 > $${outfile}.stp2.strip && \
+    cmp $${outfile}.stp.strip $${outfile}.stp2.strip && echo stp-roundtrip-ok
+
 FATE_STV += $(FATE_STV-yes)
 fate-stv: $(FATE_STV-yes)
 

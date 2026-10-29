@@ -23576,6 +23576,39 @@ ffmpeg -i main.mpg -i ref.mkv -lavfi  "[0:v]settb=AVTB,setpts=PTS-STARTPTS[main]
 @end example
 @end itemize
 
+@section stdither
+
+Map @code{gbrp} video to a 16-color Atari STe palette using a solution
+file written by @command{stv-palopt}. Each pixel is hashed into the same
+metric-space grid the optimizer used; the saved Bayer weight row for that
+cell then selects a pen at the pixel's 2x2 or 4x4 phase. The phase uses
+absolute coordinates so the pattern lines up with STVQ's 8x8 tiles.
+
+The filter has no metric options of its own: gamma, luma scale, lambda and
+the pattern are taken from the solution file so encoding cannot drift from
+the optimization. A pixel whose cell is missing is solved on the fly from
+the saved pens and parameters and cached.
+
+It accepts the following options:
+
+@table @option
+@item file
+Solution file (@code{.stp}) written by @command{stv-palopt}. Required.
+@end table
+
+@subsection Examples
+
+@itemize
+@item
+Dither a scene with an optimized palette:
+@example
+ffmpeg -i scene.mkv -vf format=gbrp,stdither=file=scene.stp -c:v stvq out.stv
+@end example
+@end itemize
+
+See also the @code{sthist} filter, the @command{stv-palopt} tool and
+@file{tools/stv-prep.sh}.
+
 @section stereo3d
 
 Convert between different stereoscopic image formats.
@@ -23785,6 +23818,58 @@ Convert input video from above below (left eye above, right eye below) to side b
 stereo3d=abl:sbsr
 @end example
 @end itemize
+
+@section sthist
+
+Pass @code{gbrp} frames through unchanged while accumulating a metric-space
+color histogram for @command{stv-palopt}. The histogram is written when the
+filter is closed.
+
+Pixels are converted with palette-opt's metric (each gun raised to
+@option{gamma}, then YUV with Y multiplied by @option{y_scale}) and counted
+on an isotropic grid. The default cell size is a quarter of the smallest
+STe luma step for a 2x2 Bayer pattern, or a sixteenth for 4x4, so the grid
+matches the mix levels the pattern can show. Centroids are stored as
+R'G'B' so a later optimization can change gamma without re-analyzing.
+
+It accepts the following options:
+
+@table @option
+@item file
+Histogram file (@code{.sth}) to write. Required.
+
+@item pattern
+@table @samp
+@item 2x2
+2x2 Bayer (default). Cell size is a quarter of an STe luma step.
+@item 4x4
+4x4 Bayer. Cell size is a sixteenth of an STe luma step. Choose this at
+analysis time if the later optimization will use a 4x4 pattern.
+@end table
+
+@item cell
+Cell size in metric units. @code{0} (default) derives it from
+@option{pattern} and @option{y_scale}.
+
+@item gamma
+Metric gamma. Default is 1.6.
+
+@item y_scale
+Metric luma scale. Default is 2.
+@end table
+
+@subsection Examples
+
+@itemize
+@item
+Collect a histogram for one scene:
+@example
+ffmpeg -i scene.mkv -vf format=gbrp,sthist=file=scene.sth -f null -
+@end example
+@end itemize
+
+See also the @code{stdither} filter, the @command{stv-palopt} tool and
+@file{tools/stv-prep.sh}.
 
 @section streamselect, astreamselect
 Select video or audio streams.

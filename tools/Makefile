@@ -1,4 +1,4 @@
-TOOLS = enc_recon_frame_test enum_options qt-faststart scale_slice_test trasher uncoded_frame
+TOOLS = enc_recon_frame_test enum_options qt-faststart scale_slice_test stv-palopt trasher uncoded_frame
 TOOLS-$(CONFIG_LIBMYSOFA) += sofa2wavs
 TOOLS-$(CONFIG_ZLIB) += cws2fws
 
@@ -33,6 +33,17 @@ tools/scale_slice_test$(EXESUF): tools/decode_simple.o
 tools/decode_simple.o: | tools
 
 OUTDIRS += tools
+
+install: install-stv-tools
+
+install-stv-tools: tools/stv-palopt$(EXESUF)
+	$(Q)mkdir -p "$(BINDIR)"
+	$(call INSTALL_FILES,-c -m 755,tools/stv-palopt$(EXESUF) $(SRC_PATH)/tools/stv-prep.sh,$(BINDIR))
+
+uninstall: uninstall-stv-tools
+
+uninstall-stv-tools:
+	$(RM) "$(BINDIR)/stv-palopt$(EXESUF)" "$(BINDIR)/stv-prep.sh"
 
 clean::
 	$(RM) $(CLEANSUFFIXES:%=tools/%)

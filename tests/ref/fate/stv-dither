@@ -1,0 +1,11 @@
+#tb 0: 1/5
+#media_type 0: video
+#codec_id 0: rawvideo
+#dimensions 0: 32x24
+#sar 0: 1/1
+0,          0,          0,        1,     1792, 0xff31fa59
+0,          1,          1,        1,     1792, 0x6dadfa39
+0,          2,          2,        1,     1792, 0xbe13fa4b
+0,          3,          3,        1,     1792, 0x0320fa59
+0,          4,          4,        1,     1792, 0xc1c9fa4b
+stp-roundtrip-ok
