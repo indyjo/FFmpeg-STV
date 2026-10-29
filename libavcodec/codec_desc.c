@@ -2016,6 +2016,13 @@ static const AVCodecDescriptor codec_descriptors[] = {
         .long_name = NULL_IF_CONFIG_SMALL("Infinity IMM6"),
         .props     = AV_CODEC_PROP_LOSSY | AV_CODEC_PROP_REORDER,
     },
+    {
+        .id        = AV_CODEC_ID_STVQ,
+        .type      = AVMEDIA_TYPE_VIDEO,
+        .name      = "stvq",
+        .long_name = NULL_IF_CONFIG_SMALL("Atari ST video (STVQ)"),
+        .props     = AV_CODEC_PROP_LOSSY,
+    },
 
     /* various PCM "codecs" */
     {

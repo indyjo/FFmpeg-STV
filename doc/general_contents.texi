@@ -512,6 +512,8 @@ library:
 @item ACT Voice                 @tab   @tab X
     @tab contains G.729 audio
 @item Adobe Filmstrip           @tab X @tab X
+@item Atari ST video (STV)      @tab X @tab X
+    @tab FORM STVQ files for full-motion video playback on the Atari STE.
 @item Audio IFF (AIFF)          @tab X @tab X
 @item American Laser Games MM   @tab   @tab X
     @tab Multimedia format used in games like Mad Dog McCree.
@@ -1017,6 +1019,8 @@ following image formats are supported:
     @tab fourcc: ASV1
 @item Asus v2                @tab  X  @tab  X
     @tab fourcc: ASV2
+@item Atari ST video (STVQ)  @tab  X  @tab  X
+    @tab 16-color 8x8 tile vector quantization for the Atari ST.
 @item ATI VCR1               @tab     @tab  X
     @tab fourcc: VCR1
 @item ATI VCR2               @tab     @tab  X

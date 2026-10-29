@@ -5302,6 +5302,86 @@ than zero, then for P frames the value set by max_frame_size is ignored.
 dia size for the iterative motion estimation
 @end table
 
+@section stvq
+
+Atari ST video (STVQ) encoder, a port of the vqatool encoder from
+Vanilla-Conquer-Atari-ST.
+
+Each frame is coded as 8x8 tiles in ST low-resolution bitplane format. Every
+tile either repeats the tile from two frames back or references an entry of
+a persistent codebook, a limited number of which are replaced every frame.
+Codebook updates are chosen with a perceptual DCT metric and a lookahead
+over upcoming frames.
+
+The encoder accepts @code{pal8} input with at most 16 distinct colors, a
+height of at most 256 pixels and an integer frame rate. Colors are reduced to
+the STE's 4 bits per channel. A change in the set of colors starts a new
+palette, which should only happen at scene cuts. Input with more than 16
+colors is rejected; use @file{tools/stv-prep.sh} or the @code{palettegen}
+and @code{paletteuse} filters to prepare it.
+
+The output is meant for the @code{stv} muxer.
+
+@subsection Options
+
+@table @option
+@item quality @var{preset}
+Set the number of codebook entries replaced per frame. Higher values increase
+both quality and the data rate. Possible values:
+@table @samp
+@item low
+32 entries, suited to 8 MHz machines.
+@item medium
+64 entries.
+@item high
+128 entries (default).
+@end table
+
+@item effort @var{preset}
+Set the lookahead and metric precision. Possible values:
+@table @samp
+@item fast
+1 frame lookahead, 15 luma and chroma DCT coefficients.
+@item normal
+3 frames lookahead, 21 coefficients.
+@item thorough
+7 frames lookahead, 28 coefficients (default).
+@end table
+
+@item cb_size @var{integer}
+Number of codebook entries. Default is 2048.
+
+@item cb_per_frame @var{integer}
+Codebook entries replaced per frame, overriding @option{quality}.
+
+@item cb_random_pct @var{integer}
+Random shortlist candidates as a percentage of @option{cb_per_frame}.
+Default is 25.
+
+@item cb_lookahead @var{integer}
+Lookahead in frames, overriding @option{effort}. The lookahead never crosses
+more than one palette change.
+
+@item cb_shortlist_all @var{boolean}
+Consider every tile in the lookahead window as a codebook candidate instead
+of a shortlist. Very slow. Default is disabled.
+
+@item dct_coeffs @var{integer}
+Number of luma DCT coefficients used by the metric, overriding @option{effort}.
+
+@item dct_chroma_coeffs @var{integer}
+Number of chroma DCT coefficients per plane, overriding @option{effort}.
+
+@item dct_alpha @var{float}
+Falloff of the DCT frequency weights. Default is 0.2.
+
+@item dct_chroma_weight @var{float}
+Weight of chroma error relative to luma; 0 uses luma only. Default is 0.25.
+
+@item gamma @var{float}
+Gamma applied to colors before the metric. Default is 0.77.
+@end table
+
 @section VAAPI encoders
 
 Wrappers for hardware encoders accessible via VAAPI.

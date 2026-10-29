@@ -328,6 +328,8 @@ extern const FFCodec ff_speedhq_decoder;
 extern const FFCodec ff_speedhq_encoder;
 extern const FFCodec ff_speex_decoder;
 extern const FFCodec ff_srgc_decoder;
+extern const FFCodec ff_stvq_encoder;
+extern const FFCodec ff_stvq_decoder;
 extern const FFCodec ff_sunrast_encoder;
 extern const FFCodec ff_sunrast_decoder;
 extern const FFCodec ff_svq1_encoder;
