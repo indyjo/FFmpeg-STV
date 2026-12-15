@@ -55,3 +55,13 @@
 /libavfilter/vulkan/*.c
 /.*/
 !/.forgejo/
+
+/studio/node_modules/
+/studio/dist/
+/studio/release/
+/studio/public/studio.js
+/studio/public/studio.wasm
+/studio/public/studio.worker.js
+/wasm/ffmpeg-build/
+/wasm/third_party/
+/wasm/obj/

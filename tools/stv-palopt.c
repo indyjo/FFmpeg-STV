@@ -253,12 +253,35 @@ static int propose(Opt *p, int *k, uint16_t *ste)
     return !pen_used(p, *ste);
 }
 
+/* How many anneal steps the temperature schedule will run. */
+static int planned_iterations(double t0, double tmin, double cool, int cap)
+{
+    int n = 0;
+    double t = t0;
+
+    if (cap < 1)
+        cap = 1;
+    if (!(cool > 0.0 && cool < 1.0) || !(t0 > tmin))
+        return 1;
+    while (n < cap && t > tmin) {
+        n++;
+        t *= cool;
+    }
+    return n > 0 ? n : 1;
+}
+
+static void report_palette(int done, int total)
+{
+    av_log(NULL, AV_LOG_INFO, "palette=%d/%d\n", done, total);
+    fflush(stderr);
+}
+
 static void anneal(Opt *p, int *iterations)
 {
     const Options *o = p->o;
     uint16_t best_pens[STD_NB_PENS];
     double cur = full_cost(p), best = cur, T = o->sa_t0;
-    int iter, accepted = 0;
+    int iter, accepted = 0, planned, last_pct = -1;
 
     memcpy(best_pens, p->pens, sizeof(best_pens));
     if (o->sa_t0_auto) {
@@ -278,12 +301,18 @@ static void anneal(Opt *p, int *iterations)
     }
     av_log(NULL, AV_LOG_INFO, "anneal: %d targets, T0=%.4g, initial cost %.8g\n",
            p->nb_t, T, cur);
+    planned = planned_iterations(T, o->sa_tmin, o->sa_cool, o->sa_iter);
 
     for (iter = 0; iter < o->sa_iter && T > o->sa_tmin; iter++, T *= o->sa_cool) {
-        int k, nb;
+        int k, nb, pct;
         uint16_t ste;
         double delta;
 
+        pct = (int)((iter * 100LL) / planned);
+        if (pct != last_pct) {
+            last_pct = pct;
+            report_palette(iter, planned);
+        }
         if (!propose(p, &k, &ste))
             continue;
         delta = trial_delta(p, k, ste, &nb);
@@ -300,6 +329,7 @@ static void anneal(Opt *p, int *iterations)
             av_log(NULL, AV_LOG_VERBOSE, "  iter %6d  T %.4g  cost %.8g  best %.8g\n",
                    iter, T, cur, best);
     }
+    report_palette(planned, planned);
     for (int k = 0; k < STD_NB_PENS; k++)
         set_pen(p, k, best_pens[k]);
     av_log(NULL, AV_LOG_INFO, "anneal: %d iterations, %d accepted, best cost %.8g\n",

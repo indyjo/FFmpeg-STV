@@ -375,7 +375,18 @@ static void ffmpeg_cleanup(int ret)
         av_log(NULL, AV_LOG_INFO, "Conversion failed!\n");
     }
     term_exit();
-    ffmpeg_exited = 1;
+    ffmpeg_exited = 0;
+    received_sigterm = 0;
+    received_nb_signals = 0;
+    atomic_store(&transcode_init_done, 0);
+    atomic_store(&nb_output_dumped, 0);
+    copy_ts_first_pts = AV_NOPTS_VALUE;
+    nb_filtergraphs = 0;
+    nb_input_files = 0;
+    nb_output_files = 0;
+    nb_decoders = 0;
+    if (progress_avio)
+        avio_closep(&progress_avio);
 }
 
 OutputStream *ost_iter(OutputStream *prev)
