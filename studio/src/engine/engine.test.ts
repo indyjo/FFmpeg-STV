@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { analyzeArgs, encodeMp4Args, encodeStvArgs, paloptArgs, previewScenesArgs, sceneDetectArgs } from "./commands";
+import { analyzeArgs, encodeMp4Args, encodeStvArgs, paloptArgs, previewScenesArgs, sceneDetectArgs, supportArgs } from "./commands";
 import { analyzeGraph, ditherPreviewGraph, encodeGraph } from "./graphs";
-import { parseProbe, parseSth, parseStp, steToRgb } from "./parse";
+import { codecSupport, parseProbe, parseSth, parseStp, steToRgb } from "./parse";
 import { filterChain, resolvePicture } from "./picture";
 import { previewSpan, scenesInWindow } from "./preview";
 import { blockScale, chooseScale } from "./scale";
@@ -17,7 +17,11 @@ function probe(over: Partial<Probe> = {}): Probe {
     sar: 1,
     duration: 20,
     fps: 30,
+    videoCodec: "h264",
+    videoSupported: true,
+    audioCodec: "aac",
     hasAudio: true,
+    warning: null,
     ...over,
   };
 }
@@ -215,6 +219,7 @@ describe("parse", () => {
   it("reads a ffprobe default report", () => {
     const text = `
 [STREAM]
+codec_name=h264
 codec_type=video
 width=1280
 height=720
@@ -223,6 +228,7 @@ r_frame_rate=30/1
 avg_frame_rate=30/1
 [/STREAM]
 [STREAM]
+codec_name=aac
 codec_type=audio
 [/STREAM]
 [FORMAT]
@@ -235,8 +241,37 @@ duration=20.5
       sar: 1,
       duration: 20.5,
       fps: 30,
+      videoCodec: "h264",
+      videoSupported: true,
+      audioCodec: "aac",
       hasAudio: true,
+      warning: null,
     });
+  });
+
+  it("warns when a stream cannot be decoded and leaves that audio out", () => {
+    expect(codecSupport("prores", "qdm2", false, false)).toEqual({
+      hasAudio: false,
+      videoSupported: false,
+      warning: "The video codec prores could not be decoded. Later steps will fail. The audio codec qdm2 could not be decoded. The picture can still be converted without sound.",
+    });
+    expect(codecSupport("h264", "qdm2", true, false)).toEqual({
+      hasAudio: false,
+      videoSupported: true,
+      warning: "The audio codec qdm2 could not be decoded. The picture can still be converted without sound.",
+    });
+    expect(codecSupport("h264", null, true, true)).toEqual({ hasAudio: false, videoSupported: true, warning: null });
+  });
+
+  it("checks one frame of a single stream", () => {
+    expect(supportArgs("/session/input", "v")).toEqual([
+      "ffmpeg", "-nostdin", "-hide_banner", "-v", "error",
+      "-threads", "1", "-filter_threads", "1",
+      "-i", "/session/input",
+      "-map", "0:v:0", "-frames:v", "1", "-c:v", "wrapped_avframe", "-an",
+      "-f", "null", "-",
+    ]);
+    expect(supportArgs("/session/input", "a")).toContain("-vn");
   });
 
   it("reads histogram headers and solution pens", () => {

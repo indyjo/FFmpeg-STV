@@ -10,7 +10,16 @@ export interface Probe {
   sar: number;
   duration: number | null;
   fps: number | null;
+  /** Short codec name of the first video stream. */
+  videoCodec: string;
+  /** False when one frame of that video stream could not be decoded. */
+  videoSupported: boolean;
+  /** Short codec name of the first audio stream, when one exists. */
+  audioCodec: string | null;
+  /** True when that audio stream can be decoded and will be used. */
   hasAudio: boolean;
+  /** Set when a stream's codec could not be decoded. */
+  warning: string | null;
 }
 
 /** Pixels removed from each side of the source frame. */

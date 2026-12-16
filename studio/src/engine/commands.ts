@@ -25,9 +25,24 @@ export function probeArgs(input: string): string[] {
   return [
     "ffprobe",
     "-v", "error",
-    "-show_entries", "format=duration:stream=codec_type,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate",
+    "-show_entries", "format=duration:stream=codec_name,codec_type,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate",
     "-of", "default",
     input,
+  ];
+}
+
+/** Decode one frame of one stream, to see if that codec actually works. */
+export function supportArgs(input: string, stream: "v" | "a"): string[] {
+  const select = stream === "v"
+    ? ["-map", "0:v:0", "-frames:v", "1", "-c:v", "wrapped_avframe", "-an"]
+    : ["-map", "0:a:0", "-frames:a", "1", "-c:a", "pcm_s8", "-vn"];
+  return [
+    "ffmpeg",
+    "-nostdin", "-hide_banner", "-v", "error",
+    "-threads", "1", "-filter_threads", "1",
+    "-i", input,
+    ...select,
+    "-f", "null", "-",
   ];
 }
 

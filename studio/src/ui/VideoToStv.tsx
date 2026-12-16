@@ -77,6 +77,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
   const [previewClip, setPreviewClip] = useState<EncodedFile | null>(null);
   const [thumbs, setThumbs] = useState<EncodedFile | null>(null);
   const askedThumbs = useRef(false);
+  const probeRequest = useRef<File | null>(null);
   const pendingPreview = useRef<number | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -118,6 +119,15 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
     if (!palettes) setCostNote(null);
   }, [palettes]);
 
+  function chooseOtherFile() {
+    probeRequest.current = null;
+    setFile(null);
+    setStep("source");
+    setPlayhead(0);
+    askedThumbs.current = false;
+    clearAfter("source");
+  }
+
   function clearAfter(from: Step) {
     const index = STEPS.indexOf(from);
     if (index < 1) setProbe(null);
@@ -150,20 +160,26 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
     return palettes !== null;
   }
 
-  async function runProbe() {
-    if (!file) return;
-    const result = await studio.run<Probe>({ op: "probe", payload: { name: file.name, file } });
-    setProbe(result);
-    setPictureParams({ ...pictureDefaults, width: pictureParams.width, height: pictureParams.height, par: pictureParams.par, fps: pictureParams.fps, denoise: pictureParams.denoise });
-    setPicture(null);
-    setScenes(null);
-    setHists(null);
-    setPalettes(null);
-    setEncoded(null);
-    setPreviewClip(null);
-    setThumbs(null);
-    setPlayhead(0);
-    setStep("picture");
+  async function runProbe(next: File) {
+    probeRequest.current = next;
+    setFile(next);
+    clearAfter("source");
+    try {
+      const result = await studio.run<Probe>({ op: "probe", payload: { name: next.name, file: next } });
+      if (probeRequest.current !== next) return;
+      setProbe(result);
+      setPictureParams({ ...pictureDefaults, width: pictureParams.width, height: pictureParams.height, par: pictureParams.par, fps: pictureParams.fps, denoise: pictureParams.denoise });
+      setPicture(null);
+      setScenes(null);
+      setHists(null);
+      setPalettes(null);
+      setEncoded(null);
+      setPreviewClip(null);
+      setThumbs(null);
+      setPlayhead(0);
+    } catch {
+      /* The studio client already shows the failure. */
+    }
   }
 
   async function runScenes() {
@@ -312,6 +328,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
         ])}
       </div>
       <section className="panel">
+        {probe?.warning && <p className="warn" role="status">{probe.warning}</p>}
         {step !== "source" && probe && view && sourceUrl && previewBox && (
           <>
             {step === "picture" ? (
@@ -352,7 +369,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
               else editPicture({ ...pictureParams, endFrame: frame });
             }}
             onDecodeError={() => {
-              if (askedThumbs.current || studio.running) return;
+              if (!probe.videoSupported || askedThumbs.current || studio.running) return;
               askedThumbs.current = true;
               void studio.run<EncodedFile>({ op: "thumbs", payload: {} }).then(setThumbs).catch(() => {
                 askedThumbs.current = false;
@@ -363,31 +380,34 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
         )}
         {step === "source" && (
           <>
-            <p className="lede">Choose a video file. The probe is the result of this step.</p>
-            <FileDrop
-              label="Choose a video"
-              accept="video/*,.mp4,.mkv,.webm,.avi,.mov,.flv,.mpg,.mpeg,.vob,.ts,.mts,.m2ts,.wmv,.asf,.ogv,.ogg,.gif,.fli,.flc,.flx,.smk,.bik,.dv,.rm,.rmvb"
-              file={file}
-              onFile={(next) => {
-                setFile(next);
-                clearAfter("source");
-              }}
-            />
-            <div className="actions">
-              <button type="button" className="primary" disabled={!file || studio.running} onClick={() => void runProbe()}>
-                {studio.running ? "Probing…" : "Probe"}
-              </button>
-            </div>
-            {probe && (
-              <div className="result">
-                <dl>
-                  <dt>File</dt><dd>{probe.filename}</dd>
-                  <dt>Picture</dt><dd>{probe.width}×{probe.height}</dd>
-                  <dt>Sample aspect</dt><dd>{probe.sampleAspect}</dd>
-                  <dt>Duration</dt><dd>{probe.duration === null ? "Unknown" : formatDuration(probe.duration)}</dd>
-                  <dt>Audio</dt><dd>{probe.hasAudio ? "Present" : "None"}</dd>
-                </dl>
-              </div>
+            {probe ? (
+              <>
+                <div className="probe">
+                  <dl>
+                    <dt>File</dt><dd>{probe.filename}</dd>
+                    <dt>Picture</dt><dd>{probe.width}×{probe.height}</dd>
+                    <dt>Video</dt><dd>{probe.videoCodec}</dd>
+                    <dt>Sample aspect</dt><dd>{probe.sampleAspect}</dd>
+                    <dt>Duration</dt><dd>{probe.duration === null ? "Unknown" : formatDuration(probe.duration)}</dd>
+                    <dt>Audio</dt><dd>{probe.audioCodec === null ? "None" : probe.hasAudio ? probe.audioCodec : `${probe.audioCodec}, skipped`}</dd>
+                  </dl>
+                </div>
+                <div className="actions">
+                  <button type="button" className="secondary" onClick={chooseOtherFile}>Choose other file</button>
+                  <button type="button" className="primary" onClick={() => setStep("picture")}>Proceed</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <FileDrop
+                  label="Choose a video"
+                  accept="video/*,.mp4,.mkv,.webm,.avi,.mov,.flv,.mpg,.mpeg,.vob,.ts,.mts,.m2ts,.wmv,.asf,.ogv,.ogg,.gif,.fli,.flc,.flx,.smk,.bik,.dv,.rm,.rmvb"
+                  file={file}
+                  onFile={(next) => {
+                    if (next) void runProbe(next);
+                  }}
+                />
+              </>
             )}
           </>
         )}

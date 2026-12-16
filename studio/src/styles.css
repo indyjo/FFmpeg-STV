@@ -255,21 +255,36 @@ button:disabled {
 
 .file input { display: none; }
 
+.probe {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 168px;
+  margin-bottom: 16px;
+  background: #262c35;
+  border: 1px dashed #4a5160;
+  border-radius: 8px;
+  padding: 28px 20px;
+}
+
 .result {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid #4a5160;
 }
 
-.result dl {
+.result dl,
+.probe dl {
   display: grid;
   grid-template-columns: 9rem 1fr;
   gap: 4px 12px;
   margin: 0;
 }
 
-.result dt { color: #d2cec4; }
-.result dd { margin: 0; }
+.result dt,
+.probe dt { color: #d2cec4; }
+.result dd,
+.probe dd { margin: 0; }
 
 .scenes, .hists {
   list-style: none;

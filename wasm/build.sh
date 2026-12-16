@@ -119,7 +119,7 @@ if [ ! -f ffbuild/config.mak ]; then
         --enable-avutil \
         --enable-demuxer=mov,matroska,avi,stv,flv,mpegps,mpegts,asf,ogg,gif,flic,smacker,bink,binka,dv,rm \
         --enable-muxer=stv,mp4,null \
-        --enable-decoder=h264,hevc,vp8,vp9,libdav1d,mpeg4,mjpeg,aac,mp3,opus,vorbis,flac,pcm_s16le,pcm_s8,pcm_u8,stvq,flv,vp6f,vp6a,nellymoser,mpeg1video,mpeg2video,mp2,ac3,eac3,vc1,wmv1,wmv2,wmv3,wmav1,wmav2,theora,gif,flic,smacker,smackaud,bink,binkaudio_rdft,binkaudio_dct,png,cinepak,indeo2,indeo3,indeo4,indeo5,msvideo1,msrle,dvvideo,rv10,rv20,rv30,rv40,cook,sipr,ra_144,ra_288,atrac3 \
+        --enable-decoder=h264,hevc,vp8,vp9,libdav1d,mpeg4,mjpeg,aac,mp3,opus,vorbis,flac,pcm_s16le,pcm_s8,pcm_u8,stvq,flv,vp6f,vp6a,nellymoser,mpeg1video,mpeg2video,mp2,ac3,eac3,vc1,wmv1,wmv2,wmv3,wmav1,wmav2,theora,gif,flic,smacker,smackaud,bink,binkaudio_rdft,binkaudio_dct,png,cinepak,prores,qtrle,svq1,svq3,indeo2,indeo3,indeo4,indeo5,msvideo1,msrle,dvvideo,rv10,rv20,rv30,rv40,cook,sipr,ra_144,ra_288,atrac3 \
         --enable-encoder=libx264,aac,stvq,wrapped_avframe,pcm_s8 \
         --enable-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mjpeg,aac,opus,mpegaudio,vorbis,mpegvideo,vc1,ac3 \
         --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,null \

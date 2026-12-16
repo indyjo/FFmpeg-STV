@@ -16,12 +16,13 @@ import {
   previewStvArgs,
   previewStvMp4Args,
   probeArgs,
+  supportArgs,
   sceneDetectArgs,
   sceneSth,
   sceneStp,
   thumbArgs,
 } from "../engine/commands";
-import { parseProbe, parseSth, parseStp, outputFrameCount } from "../engine/parse";
+import { codecSupport, parseProbe, parseSth, parseStp, outputFrameCount } from "../engine/parse";
 import { conversionDuration, resolvePicture, sourceFps } from "../engine/picture";
 import { previewSpan, scenesInWindow } from "../engine/preview";
 import { chooseScale } from "../engine/scale";
@@ -196,7 +197,20 @@ async function probeFile(name: string, file: File, path: string): Promise<Probe>
     mp4File = file;
   }
   const { stdout: text } = await runTool(probeArgs(path), true);
-  return parseProbe(name, text);
+  const probe = parseProbe(name, text);
+  const videoOk = await streamDecodes(path, "v");
+  const audioOk = probe.audioCodec === null ? true : await streamDecodes(path, "a");
+  const support = codecSupport(probe.videoCodec, probe.audioCodec, videoOk, audioOk);
+  return { ...probe, hasAudio: support.hasAudio, warning: support.warning, videoSupported: support.videoSupported };
+}
+
+async function streamDecodes(path: string, stream: "v" | "a"): Promise<boolean> {
+  try {
+    await runTool(supportArgs(path, stream), false);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function requireStored(path: string, message: string): Promise<void> {
@@ -364,9 +378,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       return { name: `${base}.stv`, file: await takeStoredFile(STV_OUTPUT) };
     }
     case "encode-mp4": {
-      mp4File = request.payload.file;
-      const probedText = await runTool(probeArgs(MP4_INPUT), true);
-      const probed = parseProbe(request.payload.name, probedText.stdout);
+      const probed = await probeFile(request.payload.name, request.payload.file, MP4_INPUT);
       const scale = chooseScale(request.payload.scale, probed.width, probed.height);
       duration = probed.duration;
       beginPhase(0, 1, probed.fps === null ? null : outputFrameCount(probed.duration, probed.fps), "Encoding the MP4. This reads the whole file.");

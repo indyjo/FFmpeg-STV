@@ -87,6 +87,7 @@ export function StvToMp4({ onHome }: { onHome: () => void }) {
           />
         </label>
       </div>
+      {probe?.warning && <p className="warn" role="status">{probe.warning}</p>}
       {choice && (
         <div className="result">
           <dl>

@@ -65,7 +65,9 @@ export function parseProbe(filename: string, text: string): Probe {
   const durationText = format ? field(format.lines, "duration") : null;
   const duration = durationText && durationText !== "N/A" ? Number(durationText) : null;
   const fps = parseRate(field(video.lines, "avg_frame_rate")) ?? parseRate(field(video.lines, "r_frame_rate"));
-  const hasAudio = blocks.some((block) => block.name === "STREAM" && field(block.lines, "codec_type") === "audio");
+  const audio = blocks.find((block) => block.name === "STREAM" && field(block.lines, "codec_type") === "audio");
+  const videoCodec = field(video.lines, "codec_name") || "unknown";
+  const audioCodec = audio ? field(audio.lines, "codec_name") || "unknown" : null;
   return {
     filename,
     width,
@@ -74,7 +76,32 @@ export function parseProbe(filename: string, text: string): Probe {
     sar,
     duration: duration !== null && Number.isFinite(duration) ? duration : null,
     fps,
-    hasAudio,
+    videoCodec,
+    audioCodec,
+    videoSupported: true,
+    hasAudio: audioCodec !== null,
+    warning: null,
+  };
+}
+
+/** Turn a one-frame decode result into the probe warning and the audio flag. */
+export function codecSupport(
+  videoCodec: string,
+  audioCodec: string | null,
+  videoOk: boolean,
+  audioOk: boolean,
+): { hasAudio: boolean; warning: string | null; videoSupported: boolean } {
+  const notes: string[] = [];
+  if (!videoOk) {
+    notes.push(`The video codec ${videoCodec} could not be decoded. Later steps will fail.`);
+  }
+  if (audioCodec !== null && !audioOk) {
+    notes.push(`The audio codec ${audioCodec} could not be decoded. The picture can still be converted without sound.`);
+  }
+  return {
+    hasAudio: audioCodec !== null && audioOk,
+    warning: notes.length > 0 ? notes.join(" ") : null,
+    videoSupported: videoOk,
   };
 }
 
