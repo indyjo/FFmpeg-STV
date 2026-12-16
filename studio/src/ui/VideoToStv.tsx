@@ -374,10 +374,10 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
         )}
         {step === "source" && (
           <>
-            <p className="lede">Choose an MP4, Matroska, or AVI file. The probe is the result of this step.</p>
+            <p className="lede">Choose a video file. The probe is the result of this step.</p>
             <FileDrop
               label="Choose a video"
-              accept="video/mp4,video/x-matroska,video/avi,.mp4,.mkv,.avi"
+              accept="video/*,.mp4,.mkv,.webm,.avi,.mov,.flv,.mpg,.mpeg,.vob,.ts,.mts,.m2ts,.wmv,.asf,.ogv,.ogg,.gif,.fli,.flc,.flx,.smk,.bik,.dv,.rm,.rmvb"
               file={file}
               onFile={(next) => {
                 setFile(next);
