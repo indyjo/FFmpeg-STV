@@ -14,7 +14,7 @@ import type { ScaleChoice } from "../engine/scale";
 
 export interface ProbePayload {
   name: string;
-  bytes: Uint8Array;
+  file: File;
 }
 
 export interface ScenesPayload {
@@ -47,13 +47,13 @@ export interface PreviewPayload {
 
 export interface EncodeMp4Payload {
   name: string;
-  bytes: Uint8Array;
+  file: File;
   scale: number;
 }
 
 export interface EncodedFile {
   name: string;
-  bytes: Uint8Array;
+  file: File;
 }
 
 export interface Mp4Result extends EncodedFile {

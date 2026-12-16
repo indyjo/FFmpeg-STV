@@ -30,6 +30,7 @@ import { cutsFromScd, minSceneFrames, sceneRanges } from "../engine/scenes";
 import type { AnalyzeParams, PictureRecord, Probe, SceneRecord } from "../engine/types";
 import { emitLog, getModule, resetModule, setLogListener, type StudioModule } from "./module";
 import type { WorkerRequest, WorkerResponse, WorkerResult } from "./protocol";
+import { clearStored, forgetMounts, prepareRun, releaseHandles, storedExists, takeStoredFile, type SiteFS } from "./sitefs";
 
 interface Session {
   probe: Probe;
@@ -39,7 +40,8 @@ interface Session {
 }
 
 let session: Session | null = null;
-const files = new Map<string, Uint8Array>();
+let sourceFile: File | null = null;
+let mp4File: File | null = null;
 let stdout: string[] = [];
 let captureStdout = false;
 let progressCarry = "";
@@ -75,40 +77,29 @@ function post(message: WorkerResponse): void {
   self.postMessage(message);
 }
 
-function mkdirp(mod: StudioModule, path: string): void {
-  const parts = path.split("/").filter(Boolean);
-  let dir = "";
-  for (const part of parts) {
-    dir += `/${part}`;
-    if (!mod.FS.analyzePath(dir).exists) mod.FS.mkdir(dir);
-  }
-}
-
-function writeFile(mod: StudioModule, path: string, data: Uint8Array): void {
-  const slash = path.lastIndexOf("/");
-  if (slash > 0) mkdirp(mod, path.slice(0, slash));
-  mod.FS.writeFile(path, data);
-}
-
-function hydrate(mod: StudioModule): void {
-  for (const [path, data] of files) writeFile(mod, path, data);
+function site(mod: StudioModule): SiteFS {
+  return mod.FS as unknown as SiteFS;
 }
 
 function readText(mod: StudioModule, path: string): string {
-  return new TextDecoder().decode(mod.FS.readFile(path));
-}
-
-function remember(mod: StudioModule, path: string): Uint8Array {
   const data = mod.FS.readFile(path);
-  const copy = new Uint8Array(data);
-  files.set(path, copy);
-  return copy;
+  const copy = new Uint8Array(data.byteLength);
+  copy.set(data);
+  return new TextDecoder().decode(copy);
 }
 
-function dropPrefix(prefix: string): void {
-  for (const key of files.keys()) {
-    if (key.startsWith(prefix)) files.delete(key);
-  }
+function blobsFor(args: readonly string[]): Map<string, Blob> {
+  const blobs = new Map<string, Blob>();
+  const joined = args.join("\0");
+  if (sourceFile && joined.includes(INPUT_PATH)) blobs.set(INPUT_PATH, sourceFile);
+  if (mp4File && joined.includes(MP4_INPUT)) blobs.set(MP4_INPUT, mp4File);
+  return blobs;
+}
+
+function discardModule(): void {
+  releaseHandles();
+  forgetMounts();
+  resetModule();
 }
 
 function exitStatus(err: unknown): number | null {
@@ -122,15 +113,12 @@ function exitStatus(err: unknown): number | null {
   return null;
 }
 
-async function runTool(args: string[], keepStdout: boolean): Promise<string> {
+async function runTool(args: string[], keepStdout: boolean, grab: string[] = []): Promise<{ stdout: string; text: Map<string, string> }> {
   const exec = async (): Promise<number> => {
     const mod = await getModule();
-    hydrate(mod);
+    await prepareRun(site(mod), args, blobsFor(args));
     progressCarry = "";
     watchProgress(mod);
-    mkdirp(mod, "/session");
-    mkdirp(mod, WORK);
-    mkdirp(mod, "/mp4");
     stdout = [];
     captureStdout = keepStdout;
     try {
@@ -138,7 +126,7 @@ async function runTool(args: string[], keepStdout: boolean): Promise<string> {
     } catch (err) {
       const status = exitStatus(err);
       if (status === null) {
-        resetModule();
+        discardModule();
         throw err;
       }
       return status;
@@ -151,23 +139,32 @@ async function runTool(args: string[], keepStdout: boolean): Promise<string> {
     code = await exec();
   } catch (err) {
     emitLog(`retry after ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
-    resetModule();
+    discardModule();
     code = await exec();
   }
+  const text = new Map<string, string>();
+  if (code === 0 && grab.length > 0) {
+    const mod = await getModule();
+    for (const path of grab) {
+      if (mod.FS.analyzePath(path).exists) text.set(path, readText(mod, path));
+    }
+  }
+  releaseHandles();
   if (code !== 0) {
     throw new Error(`${args[0]} exited with status ${code}.`);
   }
-  return stdout.join("\n");
+  return { stdout: stdout.join("\n"), text };
+}
+
+function grabbed(text: Map<string, string>, path: string): string {
+  const value = text.get(path);
+  if (value === undefined) throw new Error(`The tool did not write ${path}.`);
+  return value;
 }
 
 function requireSession(): Session {
   if (!session) throw new Error("Choose a video first.");
   return session;
-}
-
-function readBytes(mod: StudioModule, path: string): Uint8Array {
-  const data = mod.FS.readFile(path);
-  return new Uint8Array(data);
 }
 
 function syncCuts(current: Session, cuts: number[]): void {
@@ -191,10 +188,19 @@ function selectedDuration(current: Session, picture: PictureRecord): number {
   return conversionDuration(current.probe, picture.startFrame, picture.endFrame);
 }
 
-async function probeFile(name: string, bytes: Uint8Array, path: string): Promise<Probe> {
-  files.set(path, bytes);
-  const text = await runTool(probeArgs(path), true);
+async function probeFile(name: string, file: File, path: string): Promise<Probe> {
+  if (path === INPUT_PATH) {
+    sourceFile = file;
+    await clearStored("work");
+  } else {
+    mp4File = file;
+  }
+  const { stdout: text } = await runTool(probeArgs(path), true);
   return parseProbe(name, text);
+}
+
+async function requireStored(path: string, message: string): Promise<void> {
+  if (!(await storedExists(path))) throw new Error(message);
 }
 
 async function handle(request: WorkerRequest): Promise<WorkerResult> {
@@ -250,10 +256,8 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
   });
   switch (request.op) {
     case "probe": {
-      dropPrefix("/session/");
-      dropPrefix("/work/");
       session = {
-        probe: await probeFile(request.payload.name, request.payload.bytes, INPUT_PATH),
+        probe: await probeFile(request.payload.name, request.payload.file, INPUT_PATH),
         picture: null,
         scenes: null,
         analyze: null,
@@ -264,21 +268,15 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       const current = requireSession();
       assertSceneParams(request.payload.scene);
       const picture = resolvePicture(current.probe, request.payload.picture);
-      dropPrefix("/work/");
+      await clearStored("work");
       current.picture = picture;
       current.scenes = null;
       current.analyze = null;
       duration = selectedDuration(current, picture);
       beginPhase(0, 1, outputFrameCount(duration, picture.fps), "Detecting scene cuts. This reads the selected part of the video.");
-      const mod = await getModule();
-      hydrate(mod);
-      await runTool(sceneDetectArgs(INPUT_PATH, picture.chain, request.payload.scene.threshold), false);
-      let scd = "";
-      const loaded = await getModule();
-      if (loaded.FS.analyzePath(`${WORK}/scd.txt`).exists) {
-        scd = readText(loaded, `${WORK}/scd.txt`);
-        remember(loaded, `${WORK}/scd.txt`);
-      }
+      const scdPath = `${WORK}/scd.txt`;
+      const detected = await runTool(sceneDetectArgs(INPUT_PATH, picture.chain, request.payload.scene.threshold), false, [scdPath]);
+      const scd = detected.text.get(scdPath) ?? "";
       const minFrames = minSceneFrames(request.payload.scene.minScene, picture.fps);
       const cuts = cutsFromScd(scd, minFrames);
       const scenes: SceneRecord = {
@@ -295,20 +293,17 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       if (!current.picture || !current.scenes) throw new Error("Detect scenes before analyzing.");
       assertAnalyzeParams(request.payload.analyze);
       syncCuts(current, request.payload.cuts);
-      for (const key of files.keys()) {
-        if (key.startsWith(`${WORK}/scene_`)) files.delete(key);
-      }
+      await clearStored("work", "scene_");
       current.analyze = request.payload.analyze;
       duration = selectedDuration(current, current.picture);
       beginPhase(0, 1, outputFrameCount(duration, current.picture.fps), "Collecting histograms. This reads the whole video.");
-      await runTool(analyzeArgs(INPUT_PATH, current.picture, current.scenes.cuts, current.scenes.nseg, request.payload.analyze), false);
-      const mod = await getModule();
-      const summaries = [];
-      for (let i = 0; i < current.scenes.nseg; i++) {
-        const path = sceneSth(i);
-        remember(mod, path);
-        summaries.push(parseSth(i, new TextDecoder().decode(files.get(path)!)));
-      }
+      const sthPaths = Array.from({ length: current.scenes.nseg }, (_, i) => sceneSth(i));
+      const analyzed = await runTool(
+        analyzeArgs(INPUT_PATH, current.picture, current.scenes.cuts, current.scenes.nseg, request.payload.analyze),
+        false,
+        sthPaths,
+      );
+      const summaries = sthPaths.map((path, i) => parseSth(i, grabbed(analyzed.text, path)));
       return summaries;
     }
     case "palette": {
@@ -318,9 +313,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       syncCuts(current, request.payload.cuts);
       if (request.payload.palette.weightsOnly) {
         for (let i = 0; i < current.scenes.nseg; i++) {
-          if (!files.has(sceneStp(i))) {
-            throw new Error("Solve the palette once before keeping the pens.");
-          }
+          await requireStored(sceneStp(i), "Solve the palette once before keeping the pens.");
         }
       }
       const summaries = [];
@@ -334,19 +327,17 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
           line: `Solving palettes · scene ${i + 1} of ${paletteCount} · ${Math.round(ratioHigh * 100)}%`,
           ratio: ratioHigh,
         });
-        const resume = files.has(sceneStp(i));
-        await runTool(paloptArgs(
+        const path = sceneStp(i);
+        const resume = await storedExists(path);
+        const solved = await runTool(paloptArgs(
           i,
           request.payload.palette,
           current.analyze.pattern,
           current.analyze.gamma,
           current.analyze.yScale,
           resume,
-        ), false);
-        const mod = await getModule();
-        const path = sceneStp(i);
-        remember(mod, path);
-        summaries.push(parseStp(i, new TextDecoder().decode(files.get(path)!)));
+        ), false, [path]);
+        summaries.push(parseStp(i, grabbed(solved.text, path)));
       }
       return summaries;
     }
@@ -356,7 +347,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       assertEncodeParams(request.payload.encode);
       syncCuts(current, request.payload.cuts);
       for (let i = 0; i < current.scenes.nseg; i++) {
-        if (!files.has(sceneStp(i))) throw new Error(`Scene ${i + 1} has no palette yet.`);
+        await requireStored(sceneStp(i), `Scene ${i + 1} has no palette yet.`);
       }
       duration = selectedDuration(current, current.picture);
       beginPhase(0, 1, outputFrameCount(duration, current.picture.fps), "Encoding the STV file. This reads the selected part of the video.");
@@ -369,29 +360,24 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
         current.probe.hasAudio,
         sourceFps(current.probe),
       ), false);
-      const mod = await getModule();
-      const bytes = remember(mod, STV_OUTPUT);
       const base = current.probe.filename.replace(/\.[^.]+$/, "") || "video";
-      return { name: `${base}.stv`, bytes };
+      return { name: `${base}.stv`, file: await takeStoredFile(STV_OUTPUT) };
     }
     case "encode-mp4": {
-      files.set(MP4_INPUT, request.payload.bytes);
-      const text = await runTool(probeArgs(MP4_INPUT), true);
-      const probed = parseProbe(request.payload.name, text);
+      mp4File = request.payload.file;
+      const probedText = await runTool(probeArgs(MP4_INPUT), true);
+      const probed = parseProbe(request.payload.name, probedText.stdout);
       const scale = chooseScale(request.payload.scale, probed.width, probed.height);
       duration = probed.duration;
       beginPhase(0, 1, probed.fps === null ? null : outputFrameCount(probed.duration, probed.fps), "Encoding the MP4. This reads the whole file.");
       await runTool(encodeMp4Args(scale.width, scale.height, probed.fps, probed.hasAudio), false);
-      const mod = await getModule();
-      const bytes = new Uint8Array(mod.FS.readFile(MP4_OUTPUT));
       const base = request.payload.name.replace(/\.[^.]+$/, "") || "video";
-      return { name: `${base}.mp4`, bytes, scale, probe: probed };
+      return { name: `${base}.mp4`, file: await takeStoredFile(MP4_OUTPUT), scale, probe: probed };
     }
     case "thumbs": {
       const current = requireSession();
       await runTool(thumbArgs(current.probe.duration), false);
-      const mod = await getModule();
-      return { name: "thumbs.mp4", bytes: readBytes(mod, THUMBS_MP4) };
+      return { name: "thumbs.mp4", file: await takeStoredFile(THUMBS_MP4) };
     }
     case "preview": {
       const current = requireSession();
@@ -407,7 +393,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       } else if (request.payload.mode === "colors") {
         if (!current.scenes) throw new Error("Detect scenes before previewing colors.");
         for (let i = 0; i < current.scenes.nseg; i++) {
-          if (!files.has(sceneStp(i))) throw new Error("Solve every palette before previewing colors.");
+          await requireStored(sceneStp(i), "Solve every palette before previewing colors.");
         }
         const window = scenesInWindow(current.scenes.cuts, span.outOffset, span.outLength);
         beginPhase(0, 1, span.outLength, "Rendering a 16-color preview.");
@@ -417,7 +403,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
         if (!request.payload.encode) throw new Error("Choose an encode setting first.");
         assertEncodeParams(request.payload.encode);
         for (let i = 0; i < current.scenes.nseg; i++) {
-          if (!files.has(sceneStp(i))) throw new Error("Solve every palette before previewing the encode.");
+          await requireStored(sceneStp(i), "Solve every palette before previewing the encode.");
         }
         const window = scenesInWindow(current.scenes.cuts, span.outOffset, span.outLength);
         beginPhase(0, 0.9, span.outLength, "Encoding a 5-second STV preview.");
@@ -432,8 +418,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
         beginPhase(0.9, 1, span.outLength, "Turning the preview into an MP4.");
         await runTool(previewStvMp4Args(picture, hasAudio), false);
       }
-      const mod = await getModule();
-      return { name: "preview.mp4", bytes: readBytes(mod, PREVIEW_MP4) };
+      return { name: "preview.mp4", file: await takeStoredFile(PREVIEW_MP4) };
     }
     default:
       throw new Error("Unknown step.");

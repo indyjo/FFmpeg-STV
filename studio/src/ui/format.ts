@@ -1,7 +1,6 @@
-export function fileBlob(bytes: Uint8Array, type?: string): Blob {
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  return new Blob([copy], type ? { type } : undefined);
+export function mediaUrl(file: Blob, type?: string): string {
+  const body = type ? file.slice(0, file.size, type) : file;
+  return URL.createObjectURL(body);
 }
 
 export function formatBytes(size: number): string {

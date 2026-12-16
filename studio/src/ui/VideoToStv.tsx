@@ -27,7 +27,7 @@ import { Console } from "./Console";
 import { CropStage } from "./CropStage";
 import { FileDrop } from "./FileDrop";
 import { Filmstrip } from "./Filmstrip";
-import { fileBlob, formatBytes, formatDuration } from "./format";
+import { formatBytes, formatDuration, mediaUrl } from "./format";
 import { useStudio } from "./useStudio";
 
 function formatCost(value: number): string {
@@ -90,15 +90,9 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
   }, [probe, pictureParams]);
 
   const sourceUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  const downloadUrl = useMemo(() => (encoded ? URL.createObjectURL(fileBlob(encoded.bytes)) : null), [encoded]);
-  const previewUrl = useMemo(
-    () => (previewClip ? URL.createObjectURL(fileBlob(previewClip.bytes, "video/mp4")) : null),
-    [previewClip],
-  );
-  const thumbsUrl = useMemo(
-    () => (thumbs ? URL.createObjectURL(fileBlob(thumbs.bytes, "video/mp4")) : null),
-    [thumbs],
-  );
+  const downloadUrl = useMemo(() => (encoded ? mediaUrl(encoded.file) : null), [encoded]);
+  const previewUrl = useMemo(() => (previewClip ? mediaUrl(previewClip.file, "video/mp4") : null), [previewClip]);
+  const thumbsUrl = useMemo(() => (thumbs ? mediaUrl(thumbs.file, "video/mp4") : null), [thumbs]);
 
   useEffect(() => {
     return () => {
@@ -156,14 +150,9 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
     return palettes !== null;
   }
 
-  async function readBytes(): Promise<Uint8Array> {
-    if (!file) throw new Error("Choose a video file.");
-    return new Uint8Array(await file.arrayBuffer());
-  }
-
   async function runProbe() {
-    const bytes = await readBytes();
-    const result = await studio.run<Probe>({ op: "probe", payload: { name: file!.name, bytes } });
+    if (!file) return;
+    const result = await studio.run<Probe>({ op: "probe", payload: { name: file.name, file } });
     setProbe(result);
     setPictureParams({ ...pictureDefaults, width: pictureParams.width, height: pictureParams.height, par: pictureParams.par, fps: pictureParams.fps, denoise: pictureParams.denoise });
     setPicture(null);
@@ -569,7 +558,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
             </div>
             {encoded && downloadUrl && (
               <div className="result">
-                <p>{encoded.name}, {formatBytes(encoded.bytes.byteLength)}</p>
+                <p>{encoded.name}, {formatBytes(encoded.file.size)}</p>
                 <a className="download" href={downloadUrl} download={encoded.name}>Download {encoded.name}</a>
               </div>
             )}

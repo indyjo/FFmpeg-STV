@@ -43,12 +43,7 @@ export function createClient(): StudioClient {
       const id = next++;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve: resolve as (value: WorkerResult) => void, reject, onLog, onStatus });
-        const payload = request.payload;
-        const transfer: Transferable[] = [];
-        if ("bytes" in payload && payload.bytes.buffer) {
-          transfer.push(payload.bytes.buffer);
-        }
-        worker.postMessage({ id, ...request }, transfer);
+        worker.postMessage({ id, ...request });
       });
     },
   };

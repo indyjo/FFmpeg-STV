@@ -4,7 +4,7 @@ import type { Probe } from "../engine/types";
 import type { Mp4Result } from "../worker/protocol";
 import { Console } from "./Console";
 import { FileDrop } from "./FileDrop";
-import { fileBlob, formatBytes, formatDuration } from "./format";
+import { formatBytes, formatDuration, mediaUrl } from "./format";
 import { useStudio } from "./useStudio";
 
 export function StvToMp4({ onHome }: { onHome: () => void }) {
@@ -25,7 +25,7 @@ export function StvToMp4({ onHome }: { onHome: () => void }) {
 
   const url = useMemo(() => {
     if (!result) return null;
-    return URL.createObjectURL(fileBlob(result.bytes, "video/mp4"));
+    return mediaUrl(result.file, "video/mp4");
   }, [result]);
 
   useEffect(() => {
@@ -35,18 +35,16 @@ export function StvToMp4({ onHome }: { onHome: () => void }) {
 
   async function runProbe() {
     if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const probed = await studio.run<Probe>({ op: "probe", payload: { name: file.name, bytes } });
+    const probed = await studio.run<Probe>({ op: "probe", payload: { name: file.name, file } });
     setProbe(probed);
     setResult(null);
   }
 
   async function runEncode() {
     if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
     const encoded = await studio.run<Mp4Result>({
       op: "encode-mp4",
-      payload: { name: file.name, bytes, scale },
+      payload: { name: file.name, file, scale },
     });
     setProbe(encoded.probe);
     setResult(encoded);
@@ -112,7 +110,7 @@ export function StvToMp4({ onHome }: { onHome: () => void }) {
       {result && url && (
         <div className="result">
           <video className="player" controls src={url} />
-          <p>{result.name}, {formatBytes(result.bytes.byteLength)}</p>
+          <p>{result.name}, {formatBytes(result.file.size)}</p>
           <a className="download" href={url} download={result.name}>Download {result.name}</a>
         </div>
       )}

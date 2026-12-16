@@ -11,6 +11,8 @@ SRC="$ROOT"
 BUILD="$WASM/ffmpeg-build"
 X264_SRC="$WASM/third_party/x264"
 X264_PREFIX="$WASM/third_party/x264-install"
+DAV1D_SRC="$WASM/third_party/dav1d"
+DAV1D_PREFIX="$WASM/third_party/dav1d-install"
 OUT="$ROOT/studio/public"
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 
@@ -50,7 +52,26 @@ if [ ! -f "$X264_PREFIX/lib/libx264.a" ]; then
     emmake make install
 fi
 
-export PKG_CONFIG_PATH="$X264_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+if [ ! -f "$DAV1D_SRC/meson.build" ]; then
+    mkdir -p "$WASM/third_party"
+    git clone --depth 1 --branch 1.5.1 https://code.videolan.org/videolan/dav1d.git "$DAV1D_SRC"
+fi
+
+if [ ! -f "$DAV1D_PREFIX/lib/libdav1d.a" ]; then
+    meson setup "$DAV1D_SRC/build" "$DAV1D_SRC" \
+        --cross-file "$WASM/meson-cross.txt" \
+        --prefix="$DAV1D_PREFIX" \
+        --buildtype=release \
+        -Denable_asm=false \
+        -Denable_tools=false \
+        -Denable_examples=false \
+        -Denable_tests=false \
+        -Denable_docs=false
+    ninja -C "$DAV1D_SRC/build"
+    ninja -C "$DAV1D_SRC/build" install
+fi
+
+export PKG_CONFIG_PATH="$DAV1D_PREFIX/lib/pkgconfig:$X264_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 export EM_PKG_CONFIG_PATH="$PKG_CONFIG_PATH"
 
 mkdir -p "$BUILD"
@@ -86,6 +107,7 @@ if [ ! -f ffbuild/config.mak ]; then
         --enable-gpl \
         --enable-zlib \
         --enable-libx264 \
+        --enable-libdav1d \
         --enable-ffmpeg \
         --enable-ffprobe \
         --enable-protocol=file,pipe \
@@ -97,7 +119,7 @@ if [ ! -f ffbuild/config.mak ]; then
         --enable-avutil \
         --enable-demuxer=mov,matroska,avi,stv,flv,mpegps,mpegts,asf,ogg,gif,flic,smacker,bink,binka,dv,rm \
         --enable-muxer=stv,mp4,null \
-        --enable-decoder=h264,hevc,vp8,vp9,av1,mpeg4,mjpeg,aac,mp3,opus,vorbis,flac,pcm_s16le,pcm_s8,pcm_u8,stvq,flv,vp6f,vp6a,nellymoser,mpeg1video,mpeg2video,mp2,ac3,eac3,vc1,wmv1,wmv2,wmv3,wmav1,wmav2,theora,gif,flic,smacker,smackaud,bink,binkaudio_rdft,binkaudio_dct,png,cinepak,indeo2,indeo3,indeo4,indeo5,msvideo1,msrle,dvvideo,rv10,rv20,rv30,rv40,cook,sipr,ra_144,ra_288,atrac3 \
+        --enable-decoder=h264,hevc,vp8,vp9,libdav1d,mpeg4,mjpeg,aac,mp3,opus,vorbis,flac,pcm_s16le,pcm_s8,pcm_u8,stvq,flv,vp6f,vp6a,nellymoser,mpeg1video,mpeg2video,mp2,ac3,eac3,vc1,wmv1,wmv2,wmv3,wmav1,wmav2,theora,gif,flic,smacker,smackaud,bink,binkaudio_rdft,binkaudio_dct,png,cinepak,indeo2,indeo3,indeo4,indeo5,msvideo1,msrle,dvvideo,rv10,rv20,rv30,rv40,cook,sipr,ra_144,ra_288,atrac3 \
         --enable-encoder=libx264,aac,stvq,wrapped_avframe,pcm_s8 \
         --enable-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mjpeg,aac,opus,mpegaudio,vorbis,mpegvideo,vc1,ac3 \
         --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,null \
