@@ -69,7 +69,8 @@ export type WorkerOp =
   | { op: "encode-stv"; payload: EncodeStvPayload }
   | { op: "encode-mp4"; payload: EncodeMp4Payload }
   | { op: "preview"; payload: PreviewPayload }
-  | { op: "thumbs"; payload: Record<string, never> };
+  | { op: "thumbs"; payload: Record<string, never> }
+  | { op: "still"; payload: { frame: number } };
 
 export type WorkerResult =
   | Probe

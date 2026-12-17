@@ -12,6 +12,7 @@ export const STV_OUTPUT = "/work/output.stv";
 export const PREVIEW_STV = "/work/preview.stv";
 export const PREVIEW_MP4 = "/work/preview.mp4";
 export const THUMBS_MP4 = "/work/thumbs.mp4";
+export const STILL_MP4 = "/work/still.mp4";
 
 export function sceneSth(index: number): string {
   return `${WORK}/scene_${index}.sth`;
@@ -299,5 +300,24 @@ export function thumbArgs(duration: number | null): string[] {
     "-pix_fmt", "yuv420p",
     "-f", "mp4",
     THUMBS_MP4,
+  ];
+}
+
+/** One source frame, for viewers that cannot decode the original file. */
+export function stillArgs(frame: number): string[] {
+  const index = Math.max(0, Math.round(frame));
+  return [
+    "ffmpeg",
+    "-nostdin", "-hide_banner", "-v", "error",
+    "-threads", "1", "-filter_threads", "1", "-y",
+    "-i", INPUT_PATH,
+    "-vf", `trim=start_frame=${index}:end_frame=${index + 1},setpts=PTS-STARTPTS,format=yuv420p`,
+    "-frames:v", "1",
+    "-an",
+    "-c:v", "libx264",
+    "-pix_fmt", "yuv420p",
+    "-movflags", "+faststart",
+    "-f", "mp4",
+    STILL_MP4,
   ];
 }

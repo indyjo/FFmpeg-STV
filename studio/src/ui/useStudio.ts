@@ -11,6 +11,7 @@ const START: Record<WorkerOp["op"], string> = {
   "encode-mp4": "Encoding the MP4.",
   preview: "Rendering a 5-second preview.",
   thumbs: "Building the film strip.",
+  still: "Reading the selected frame.",
 };
 
 export function useStudio(): {

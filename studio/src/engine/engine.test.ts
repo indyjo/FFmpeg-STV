@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { analyzeArgs, encodeMp4Args, encodeStvArgs, paloptArgs, previewScenesArgs, sceneDetectArgs, supportArgs } from "./commands";
+import { analyzeArgs, encodeMp4Args, encodeStvArgs, paloptArgs, previewScenesArgs, sceneDetectArgs, stillArgs, supportArgs } from "./commands";
 import { analyzeGraph, ditherPreviewGraph, encodeGraph } from "./graphs";
 import { codecSupport, parseProbe, parseSth, parseStp, steToRgb } from "./parse";
-import { filterChain, resolvePicture } from "./picture";
+import { filterChain, resolvePicture, sourceFrameCount } from "./picture";
 import { previewSpan, scenesInWindow } from "./preview";
 import { blockScale, chooseScale } from "./scale";
 import { cutsFromScd, formatRange, minSceneFrames, moveCut, sceneRanges } from "./scenes";
@@ -272,6 +272,29 @@ duration=20.5
       "-f", "null", "-",
     ]);
     expect(supportArgs("/session/input", "a")).toContain("-vn");
+  });
+
+  it("reads one source frame when the browser cannot play the file", () => {
+    expect(stillArgs(12).join(" ")).toContain("trim=start_frame=12:end_frame=13");
+    expect(stillArgs(12)).toContain("/work/still.mp4");
+  });
+
+  it("counts FLIC frames from the header duration", () => {
+    const text = [
+      "[STREAM]",
+      "codec_name=flic",
+      "codec_type=video",
+      "width=320",
+      "height=200",
+      "sample_aspect_ratio=N/A",
+      "r_frame_rate=70/3",
+      "avg_frame_rate=0/0",
+      "[/STREAM]",
+      "[FORMAT]",
+      "duration=145.971429",
+      "[/FORMAT]",
+    ].join("\n");
+    expect(sourceFrameCount(parseProbe("CHESS.FLI", text))).toBe(3406);
   });
 
   it("reads histogram headers and solution pens", () => {

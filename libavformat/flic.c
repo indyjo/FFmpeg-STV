@@ -91,7 +91,7 @@ static int flic_read_header(AVFormatContext *s)
     AVIOContext *pb = s->pb;
     unsigned char header[FLIC_HEADER_SIZE];
     AVStream *st, *ast;
-    int speed, ret;
+    int speed, frames, ret;
     int magic_number;
     unsigned char preamble[FLIC_PREAMBLE_SIZE];
 
@@ -188,6 +188,15 @@ static int flic_read_header(AVFormatContext *s)
     } else {
         av_log(s, AV_LOG_ERROR, "Invalid or unsupported magic chunk in file\n");
         return AVERROR_INVALIDDATA;
+    }
+
+    /* The header count excludes the looping ring frame. Each video packet
+     * advances pts by one time-base tick, so the duration is that many ticks. */
+    frames = AV_RL16(&header[0x06]);
+    if (frames > 0) {
+        st->start_time = 0;
+        st->nb_frames = frames;
+        st->duration = frames;
     }
 
     return 0;

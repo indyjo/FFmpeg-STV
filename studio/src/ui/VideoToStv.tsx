@@ -76,9 +76,13 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
   const [playhead, setPlayhead] = useState(0);
   const [previewClip, setPreviewClip] = useState<EncodedFile | null>(null);
   const [thumbs, setThumbs] = useState<EncodedFile | null>(null);
+  const [still, setStill] = useState<EncodedFile | null>(null);
+  const [foreign, setForeign] = useState(false);
   const askedThumbs = useRef(false);
   const probeRequest = useRef<File | null>(null);
   const pendingPreview = useRef<number | null>(null);
+  const playheadRef = useRef(0);
+  const mediaJob = useRef(Promise.resolve());
   const [previewing, setPreviewing] = useState(false);
 
   const resolved = useMemo(() => {
@@ -94,6 +98,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
   const downloadUrl = useMemo(() => (encoded ? mediaUrl(encoded.file) : null), [encoded]);
   const previewUrl = useMemo(() => (previewClip ? mediaUrl(previewClip.file, "video/mp4") : null), [previewClip]);
   const thumbsUrl = useMemo(() => (thumbs ? mediaUrl(thumbs.file, "video/mp4") : null), [thumbs]);
+  const stillUrl = useMemo(() => (still ? mediaUrl(still.file, "video/mp4") : null), [still]);
 
   useEffect(() => {
     return () => {
@@ -116,6 +121,11 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
     };
   }, [thumbsUrl]);
   useEffect(() => {
+    return () => {
+      if (stillUrl) URL.revokeObjectURL(stillUrl);
+    };
+  }, [stillUrl]);
+  useEffect(() => {
     if (!palettes) setCostNote(null);
   }, [palettes]);
 
@@ -124,7 +134,10 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
     setFile(null);
     setStep("source");
     setPlayhead(0);
+    playheadRef.current = 0;
     askedThumbs.current = false;
+    setForeign(false);
+    setStill(null);
     clearAfter("source");
   }
 
@@ -176,10 +189,28 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
       setEncoded(null);
       setPreviewClip(null);
       setThumbs(null);
+      setStill(null);
+      setForeign(false);
       setPlayhead(0);
+      playheadRef.current = 0;
     } catch {
       /* The studio client already shows the failure. */
     }
+  }
+
+  function enqueueMedia(work: () => Promise<void>) {
+    mediaJob.current = mediaJob.current.then(work, work);
+  }
+
+  function readStill(frame: number) {
+    enqueueMedia(async () => {
+      try {
+        const result = await studio.run<EncodedFile>({ op: "still", payload: { frame } });
+        setStill(result);
+      } catch {
+        /* The studio client already shows the failure. */
+      }
+    });
   }
 
   async function runScenes() {
@@ -333,11 +364,11 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
           <>
             {step === "picture" ? (
               <CropStage
-                src={sourceUrl}
+                src={foreign && stillUrl ? stillUrl : sourceUrl}
                 width={probe.width}
                 height={probe.height}
-                fps={sourceFps(probe)}
-                frame={playhead}
+                fps={foreign && stillUrl ? 1 : sourceFps(probe)}
+                frame={foreign && stillUrl ? 0 : playhead}
                 crop={view.crop}
                 onCrop={(crop) => editPicture({ ...pictureParams, crop: clampCrop(probe.width, probe.height, crop) })}
               />
@@ -359,20 +390,34 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
             playhead={Math.min(step === "picture" ? lastFrame : view.endFrame, Math.max(step === "picture" ? 0 : view.startFrame, playhead))}
             markers={step === "picture" ? { start: view.startFrame, end: view.endFrame } : null}
             cuts={step === "picture" ? [] : cutMarks}
-            onPlayhead={setPlayhead}
-            onCommit={(frame) => {
+            onPlayhead={(frame) => {
+              playheadRef.current = frame;
               setPlayhead(frame);
-              if (step !== "picture") void renderPreview(frame);
+            }}
+            onCommit={(frame) => {
+              playheadRef.current = frame;
+              setPlayhead(frame);
+              if (foreign) readStill(frame);
+              else if (step !== "picture") void renderPreview(frame);
             }}
             onMarker={(which, frame) => {
               if (which === "start") editPicture({ ...pictureParams, startFrame: frame, endFrame: view.endFrame });
               else editPicture({ ...pictureParams, endFrame: frame });
             }}
             onDecodeError={() => {
-              if (!probe.videoSupported || askedThumbs.current || studio.running) return;
+              if (!probe.videoSupported) return;
+              setForeign(true);
+              if (askedThumbs.current) return;
               askedThumbs.current = true;
-              void studio.run<EncodedFile>({ op: "thumbs", payload: {} }).then(setThumbs).catch(() => {
-                askedThumbs.current = false;
+              enqueueMedia(async () => {
+                try {
+                  const strip = await studio.run<EncodedFile>({ op: "thumbs", payload: {} });
+                  setThumbs(strip);
+                  const frame = await studio.run<EncodedFile>({ op: "still", payload: { frame: playheadRef.current } });
+                  setStill(frame);
+                } catch {
+                  askedThumbs.current = false;
+                }
               });
             }}
           />
@@ -389,6 +434,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
                     <dt>Video</dt><dd>{probe.videoCodec}</dd>
                     <dt>Sample aspect</dt><dd>{probe.sampleAspect}</dd>
                     <dt>Duration</dt><dd>{probe.duration === null ? "Unknown" : formatDuration(probe.duration)}</dd>
+                    <dt>Frames</dt><dd>{probe.duration && probe.duration > 0 ? sourceFrameCount(probe) : "Unknown"}</dd>
                     <dt>Audio</dt><dd>{probe.audioCodec === null ? "None" : probe.hasAudio ? probe.audioCodec : `${probe.audioCodec}, skipped`}</dd>
                   </dl>
                 </div>
@@ -401,7 +447,7 @@ export function VideoToStv({ onHome }: { onHome: () => void }) {
               <>
                 <FileDrop
                   label="Choose a video"
-                  accept="video/*,.mp4,.mkv,.webm,.avi,.mov,.flv,.mpg,.mpeg,.vob,.ts,.mts,.m2ts,.wmv,.asf,.ogv,.ogg,.gif,.fli,.flc,.flx,.smk,.bik,.dv,.rm,.rmvb"
+                  accept="video/*,.mp4,.mkv,.webm,.avi,.mov,.flv,.mpg,.mpeg,.dat,.m1v,.m2v,.vob,.ts,.mts,.m2ts,.wmv,.asf,.ogv,.ogg,.ogm,.divx,.gif,.fli,.flc,.flx,.smk,.bik,.dv,.rm,.rmvb"
                   file={file}
                   onFile={(next) => {
                     if (next) void runProbe(next);

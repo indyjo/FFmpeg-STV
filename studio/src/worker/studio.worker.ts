@@ -4,6 +4,7 @@ import {
   MP4_INPUT,
   MP4_OUTPUT,
   PREVIEW_MP4,
+  STILL_MP4,
   STV_OUTPUT,
   THUMBS_MP4,
   WORK,
@@ -20,6 +21,7 @@ import {
   sceneDetectArgs,
   sceneSth,
   sceneStp,
+  stillArgs,
   thumbArgs,
 } from "../engine/commands";
 import { codecSupport, parseProbe, parseSth, parseStp, outputFrameCount } from "../engine/parse";
@@ -390,6 +392,13 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       const current = requireSession();
       await runTool(thumbArgs(current.probe.duration), false);
       return { name: "thumbs.mp4", file: await takeStoredFile(THUMBS_MP4) };
+    }
+    case "still": {
+      requireSession();
+      const frame = request.payload.frame;
+      if (!Number.isInteger(frame) || frame < 0) throw new Error("The frame number is not valid.");
+      await runTool(stillArgs(frame), false);
+      return { name: "still.mp4", file: await takeStoredFile(STILL_MP4) };
     }
     case "preview": {
       const current = requireSession();
