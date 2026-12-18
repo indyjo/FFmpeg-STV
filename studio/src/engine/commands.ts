@@ -39,7 +39,9 @@ export function supportArgs(input: string, stream: "v" | "a"): string[] {
     : ["-map", "0:a:0", "-frames:a", "1", "-c:a", "pcm_s8", "-vn"];
   return [
     "ffmpeg",
-    "-nostdin", "-hide_banner", "-v", "error",
+    "-nostdin", "-hide_banner",
+    // An unsupported soundtrack is reported by the probe warning, not this log.
+    "-v", stream === "a" ? "quiet" : "error",
     "-threads", "1", "-filter_threads", "1",
     "-i", input,
     ...select,
@@ -68,6 +70,7 @@ export function analyzeArgs(input: string, picture: PictureRecord, cuts: number[
     "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
     "-stats_period", "0.5", "-progress", "pipe:2", "-y",
     "-i", input,
+    "-an",
     "-filter_complex", graph,
     ...analyzeMaps(),
     "-f", "null", "-",
@@ -136,6 +139,8 @@ export function encodeStvArgs(
   ];
   if (hasAudio) {
     args.push("-map", "0:a:0", "-af", clipAudioFilter(picture.startFrame, picture.endFrame, sourceFps), "-c:a", "pcm_s8");
+  } else {
+    args.push("-an");
   }
   args.push("-f", "stv", STV_OUTPUT);
   return args;
@@ -170,6 +175,8 @@ export function encodeMp4Args(width: number, height: number, fps: number | null,
       "-c:a", "aac",
       "-b:a", "128k",
     );
+  } else {
+    args.push("-an");
   }
   args.push("-movflags", "+faststart", "-f", "mp4", MP4_OUTPUT);
   return args;

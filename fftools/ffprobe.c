@@ -2862,9 +2862,12 @@ static int open_input_file(InputFile *ifile, const char *filename,
             ist->dec_ctx->pkt_timebase = stream->time_base;
 
             if (avcodec_open2(ist->dec_ctx, codec, &opts) < 0) {
+                /* A soundtrack the build cannot decode must not reject the file. */
                 av_log(NULL, AV_LOG_WARNING, "Could not open codec for input stream %d\n",
                        stream->index);
-                exit(1);
+                avcodec_free_context(&ist->dec_ctx);
+                av_dict_free(&opts);
+                continue;
             }
 
             if ((t = av_dict_iterate(opts, NULL))) {

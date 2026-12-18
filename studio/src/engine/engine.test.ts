@@ -133,6 +133,7 @@ describe("graphs and argv", () => {
   it("adds STE audio only when the probe found some", () => {
     const silent = encodeStvArgs("/session/input", picture, [], 1, { quality: "high", effort: "thorough" }, false, 30);
     expect(silent).not.toContain("pcm_s8");
+    expect(silent).toContain("-an");
     const withAudio = encodeStvArgs("/session/input", picture, [], 1, { quality: "high", effort: "thorough" }, true, 30);
     expect(withAudio).toContain("pcm_s8");
     expect(withAudio).toContain("pipe:2");
@@ -212,6 +213,7 @@ describe("chooseScale", () => {
   it("caps frame rate above 60", () => {
     expect(encodeMp4Args(1280, 720, 120, false).join(" ")).toContain("fps=60,scale=1280:720:flags=neighbor");
     expect(encodeMp4Args(1280, 720, 15, false).join(" ")).not.toContain("fps=60");
+    expect(encodeMp4Args(1280, 720, 15, false)).toContain("-an");
   });
 });
 
@@ -272,6 +274,7 @@ duration=20.5
       "-f", "null", "-",
     ]);
     expect(supportArgs("/session/input", "a")).toContain("-vn");
+    expect(supportArgs("/session/input", "a")).toContain("quiet");
   });
 
   it("reads one source frame when the browser cannot play the file", () => {
