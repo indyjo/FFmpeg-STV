@@ -200,15 +200,15 @@ async function probeFile(name: string, file: File, path: string): Promise<Probe>
   }
   const { stdout: text } = await runTool(probeArgs(path), true);
   const probe = parseProbe(name, text);
-  const videoOk = await streamDecodes(path, "v");
+  const videoOk = await streamDecodes(path, "v", probe.videoStream);
   const audioOk = probe.audioCodec === null ? true : await streamDecodes(path, "a");
   const support = codecSupport(probe.videoCodec, probe.audioCodec, videoOk, audioOk);
   return { ...probe, hasAudio: support.hasAudio, warning: support.warning, videoSupported: support.videoSupported };
 }
 
-async function streamDecodes(path: string, stream: "v" | "a"): Promise<boolean> {
+async function streamDecodes(path: string, stream: "v" | "a", videoStream = 0): Promise<boolean> {
   try {
-    await runTool(supportArgs(path, stream), false);
+    await runTool(supportArgs(path, stream, videoStream), false);
     return true;
   } catch {
     return false;
@@ -291,7 +291,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       duration = selectedDuration(current, picture);
       beginPhase(0, 1, outputFrameCount(duration, picture.fps), "Detecting scene cuts. This reads the selected part of the video.");
       const scdPath = `${WORK}/scd.txt`;
-      const detected = await runTool(sceneDetectArgs(INPUT_PATH, picture.chain, request.payload.scene.threshold), false, [scdPath]);
+      const detected = await runTool(sceneDetectArgs(INPUT_PATH, picture.chain, request.payload.scene.threshold, picture.videoStream), false, [scdPath]);
       const scd = detected.text.get(scdPath) ?? "";
       const minFrames = minSceneFrames(request.payload.scene.minScene, picture.fps);
       const cuts = cutsFromScd(scd, minFrames);
@@ -390,14 +390,14 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
     }
     case "thumbs": {
       const current = requireSession();
-      await runTool(thumbArgs(current.probe.duration), false);
+      await runTool(thumbArgs(current.probe.duration, current.probe.videoStream), false);
       return { name: "thumbs.mp4", file: await takeStoredFile(THUMBS_MP4) };
     }
     case "still": {
       requireSession();
       const frame = request.payload.frame;
       if (!Number.isInteger(frame) || frame < 0) throw new Error("The frame number is not valid.");
-      await runTool(stillArgs(frame), false);
+      await runTool(stillArgs(frame, requireSession().probe.videoStream), false);
       return { name: "still.mp4", file: await takeStoredFile(STILL_MP4) };
     }
     case "preview": {

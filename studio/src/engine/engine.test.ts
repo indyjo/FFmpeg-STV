@@ -18,6 +18,7 @@ function probe(over: Partial<Probe> = {}): Probe {
     duration: 20,
     fps: 30,
     videoCodec: "h264",
+    videoStream: 0,
     videoSupported: true,
     audioCodec: "aac",
     hasAudio: true,
@@ -125,7 +126,7 @@ describe("graphs and argv", () => {
 
   it("builds a single-scene encode without segment", () => {
     const graph = encodeGraph(picture.chain, [], 1, (i) => `/work/scene_${i}.stp`);
-    expect(graph.startsWith(`[0:v]${picture.chain}[s0];`)).toBe(true);
+    expect(graph.startsWith(`[0:v:0]${picture.chain}[s0];`)).toBe(true);
     expect(graph).toContain("stdither=file=/work/scene_0.stp[o0];");
     expect(graph.trim().endsWith("concat=n=1:v=1:a=0[v]")).toBe(true);
   });
@@ -159,7 +160,8 @@ describe("graphs and argv", () => {
   });
 
   it("detects scenes with the picture chain", () => {
-    const args = sceneDetectArgs("/session/input", picture.chain, 10);
+    const args = sceneDetectArgs("/session/input", picture.chain, 10, picture.videoStream);
+    expect(args).toContain("0:v:0");
     expect(args).toContain(`${picture.chain},scdet=t=10,metadata=mode=print:key=lavfi.scd.time:file=/work/scd.txt`);
     expect(args).toContain("pipe:2");
   });
@@ -244,10 +246,52 @@ duration=20.5
       duration: 20.5,
       fps: 30,
       videoCodec: "h264",
+      videoStream: 0,
       videoSupported: true,
       audioCodec: "aac",
       hasAudio: true,
       warning: null,
+    });
+  });
+
+  it("uses the default picture when an MKV starts with cover art", () => {
+    const text = `
+[STREAM]
+codec_name=mjpeg
+codec_type=video
+width=600
+height=800
+sample_aspect_ratio=1:1
+r_frame_rate=25/1
+avg_frame_rate=25/1
+DISPOSITION:default=0
+DISPOSITION:attached_pic=0
+[/STREAM]
+[STREAM]
+codec_name=h264
+codec_type=video
+width=1920
+height=1080
+sample_aspect_ratio=1:1
+r_frame_rate=24/1
+avg_frame_rate=24/1
+DISPOSITION:default=1
+DISPOSITION:attached_pic=0
+[/STREAM]
+[STREAM]
+codec_name=aac
+codec_type=audio
+[/STREAM]
+[FORMAT]
+duration=4
+[/FORMAT]
+`;
+    expect(parseProbe("episode.mkv", text)).toMatchObject({
+      width: 1920,
+      height: 1080,
+      videoCodec: "h264",
+      videoStream: 1,
+      fps: 24,
     });
   });
 
@@ -303,6 +347,8 @@ duration=20.5
   it("reads histogram headers and solution pens", () => {
     const sth = "STH 1\ngamma 1.6\ny_scale 2\ncell 0.1\npattern 2x2\nframes 90\npixels 4147200\ncells 120\n0 0 0 1 2 3 10\nend\n";
     expect(parseSth(0, sth)).toEqual({ index: 0, frames: 90, pixels: 4147200, cells: 120 });
+    expect(() => parseSth(0, "")).toThrow(/version 1 STH/);
+    expect(() => parseSth(1, "frames 0\npixels 0\ncells 0\n")).toThrow(/version 1 STH/);
     const pens = Array.from({ length: 16 }, (_, i) => `0x${i.toString(16).padStart(3, "0")}`).join("\n");
     const stp = `STP 1\ncost 0.125\ne1 0.1\ne2 0.2\npens\n${pens}\ntargets 0\n`;
     const parsed = parseStp(0, stp);

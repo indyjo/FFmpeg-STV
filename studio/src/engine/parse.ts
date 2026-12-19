@@ -50,8 +50,9 @@ function parseRate(text: string | null): number | null {
 export function parseProbe(filename: string, text: string): Probe {
   const blocks = sections(text);
   const videos = blocks.filter((block) => block.name === "STREAM" && field(block.lines, "codec_type") === "video");
-  const video = videos[0];
-  if (!video) throw new Error("The file has no video stream.");
+  const chosen = chooseVideoStream(videos);
+  const video = chosen?.block;
+  if (!video || !chosen) throw new Error("The file has no video stream.");
   const width = Number(field(video.lines, "width"));
   const height = Number(field(video.lines, "height"));
   if (!width || !height) throw new Error("The video stream has no frame size.");
@@ -77,11 +78,24 @@ export function parseProbe(filename: string, text: string): Probe {
     duration: duration !== null && Number.isFinite(duration) ? duration : null,
     fps,
     videoCodec,
+    videoStream: chosen.ordinal,
     audioCodec,
     videoSupported: true,
     hasAudio: audioCodec !== null,
     warning: null,
   };
+}
+
+/**
+ * Prefer the default video stream, and skip cover art.
+ * Every conversion step reads this same stream.
+ */
+function chooseVideoStream(videos: Section[]): { block: Section; ordinal: number } | null {
+  if (videos.length === 0) return null;
+  const ranked = videos.map((block, ordinal) => ({ block, ordinal }));
+  const picture = ranked.filter((item) => field(item.block.lines, "DISPOSITION:attached_pic") !== "1");
+  const pool = picture.length > 0 ? picture : ranked;
+  return pool.find((item) => field(item.block.lines, "DISPOSITION:default") === "1") ?? pool[0];
 }
 
 /** Turn a one-frame decode result into the probe warning and the audio flag. */
@@ -115,10 +129,17 @@ function headerValue(text: string, key: string): string | null {
 }
 
 export function parseSth(index: number, text: string): HistSummary {
-  const frames = Number(headerValue(text, "frames"));
-  const pixels = Number(headerValue(text, "pixels"));
-  const cells = Number(headerValue(text, "cells"));
-  if (!Number.isFinite(frames) || !Number.isFinite(pixels) || !Number.isFinite(cells)) {
+  const first = text.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
+  if (first !== "STH 1") {
+    throw new Error(`Scene ${index + 1} histogram is not a version 1 STH file.`);
+  }
+  const framesText = headerValue(text, "frames");
+  const pixelsText = headerValue(text, "pixels");
+  const cellsText = headerValue(text, "cells");
+  const frames = Number(framesText);
+  const pixels = Number(pixelsText);
+  const cells = Number(cellsText);
+  if (framesText === null || pixelsText === null || cellsText === null || !Number.isFinite(frames) || !Number.isFinite(pixels) || !Number.isFinite(cells) || frames <= 0 || pixels <= 0 || cells <= 0) {
     throw new Error(`Scene ${index + 1} histogram is missing its header.`);
   }
   return { index, frames, pixels, cells };

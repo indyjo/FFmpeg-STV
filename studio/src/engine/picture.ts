@@ -113,6 +113,7 @@ export function resolvePicture(probe: Probe, params: PictureParams): PictureReco
     throw new Error("The fitted width is below 8 pixels. Choose a larger width.");
   }
   return {
+    videoStream: probe.videoStream,
     width,
     height,
     fps: params.fps,

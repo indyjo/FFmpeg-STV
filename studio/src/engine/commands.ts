@@ -26,16 +26,16 @@ export function probeArgs(input: string): string[] {
   return [
     "ffprobe",
     "-v", "error",
-    "-show_entries", "format=duration:stream=codec_name,codec_type,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate",
+    "-show_entries", "format=duration:stream=codec_name,codec_type,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate:stream_disposition=default,attached_pic",
     "-of", "default",
     input,
   ];
 }
 
 /** Decode one frame of one stream, to see if that codec actually works. */
-export function supportArgs(input: string, stream: "v" | "a"): string[] {
+export function supportArgs(input: string, stream: "v" | "a", videoStream = 0): string[] {
   const select = stream === "v"
-    ? ["-map", "0:v:0", "-frames:v", "1", "-c:v", "wrapped_avframe", "-an"]
+    ? ["-map", `0:v:${videoStream}`, "-frames:v", "1", "-c:v", "wrapped_avframe", "-an"]
     : ["-map", "0:a:0", "-frames:a", "1", "-c:a", "pcm_s8", "-vn"];
   return [
     "ffmpeg",
@@ -49,13 +49,14 @@ export function supportArgs(input: string, stream: "v" | "a"): string[] {
   ];
 }
 
-export function sceneDetectArgs(input: string, chain: string, threshold: number): string[] {
+export function sceneDetectArgs(input: string, chain: string, threshold: number, videoStream = 0): string[] {
   return [
     "ffmpeg",
     "-nostdin", "-hide_banner", "-v", "error",
     "-threads", "1", "-filter_threads", "1",
     "-stats_period", "0.5", "-progress", "pipe:2", "-y",
     "-i", input,
+    "-map", `0:v:${videoStream}`,
     "-an", "-sn", "-dn",
     "-vf", `${chain},scdet=t=${threshold},metadata=mode=print:key=lavfi.scd.time:file=${WORK}/scd.txt`,
     "-f", "null", "-",
@@ -63,7 +64,7 @@ export function sceneDetectArgs(input: string, chain: string, threshold: number)
 }
 
 export function analyzeArgs(input: string, picture: PictureRecord, cuts: number[], nseg: number, params: AnalyzeParams): string[] {
-  const graph = analyzeGraph(picture.chain, cuts, nseg, params.pattern, params.gamma, params.yScale, sceneSth);
+  const graph = analyzeGraph(picture.chain, cuts, nseg, params.pattern, params.gamma, params.yScale, sceneSth, picture.videoStream);
   return [
     "ffmpeg",
     "-nostdin", "-hide_banner", "-v", "error",
@@ -124,7 +125,7 @@ export function encodeStvArgs(
   hasAudio: boolean,
   sourceFps: number,
 ): string[] {
-  const graph = encodeGraph(picture.chain, cuts, nseg, sceneStp);
+  const graph = encodeGraph(picture.chain, cuts, nseg, sceneStp, picture.videoStream);
   const args = [
     "ffmpeg",
     "-nostdin", "-hide_banner", "-v", "error",
@@ -211,7 +212,7 @@ export function previewScenesArgs(picture: PictureRecord, span: PreviewSpan, has
   return [
     ...previewPreamble(span.seek, span.duration),
     "-vf", `${chain},scale=${scale.width}:${scale.height}:flags=neighbor,setsar=1,format=yuv420p`,
-    "-map", "0:v:0",
+    "-map", `0:v:${picture.videoStream}`,
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
     "-crf", "18",
@@ -232,7 +233,7 @@ export function previewColorsArgs(
     width: picture.keptWidth,
     height: picture.keptHeight,
   });
-  const graph = ditherPreviewGraph(chain, localCuts, indexes, sceneStp, previewScale(picture));
+  const graph = ditherPreviewGraph(chain, localCuts, indexes, sceneStp, previewScale(picture), picture.videoStream);
   return [
     ...previewPreamble(span.seek, span.duration),
     "-filter_complex", graph,
@@ -258,7 +259,7 @@ export function previewStvArgs(
     width: picture.keptWidth,
     height: picture.keptHeight,
   });
-  const graph = encodeGraph(chain, localCuts, indexes.length, (i) => sceneStp(indexes[i] ?? 0));
+  const graph = encodeGraph(chain, localCuts, indexes.length, (i) => sceneStp(indexes[i] ?? 0), picture.videoStream);
   const args = [
     ...previewPreamble(span.seek, span.duration),
     "-filter_complex", graph,
@@ -293,13 +294,14 @@ export function previewStvMp4Args(picture: PictureRecord, hasAudio: boolean): st
   return args;
 }
 
-export function thumbArgs(duration: number | null): string[] {
+export function thumbArgs(duration: number | null, videoStream = 0): string[] {
   const rate = duration && duration > 0 ? 12 / duration : 1;
   return [
     "ffmpeg",
     "-nostdin", "-hide_banner", "-v", "error",
     "-threads", "1", "-filter_threads", "1", "-y",
     "-i", INPUT_PATH,
+    "-map", `0:v:${videoStream}`,
     "-vf", `fps=${rate},scale=160:-2:flags=lanczos,format=yuv420p`,
     "-frames:v", "12",
     "-an",
@@ -311,13 +313,14 @@ export function thumbArgs(duration: number | null): string[] {
 }
 
 /** One source frame, for viewers that cannot decode the original file. */
-export function stillArgs(frame: number): string[] {
+export function stillArgs(frame: number, videoStream = 0): string[] {
   const index = Math.max(0, Math.round(frame));
   return [
     "ffmpeg",
     "-nostdin", "-hide_banner", "-v", "error",
     "-threads", "1", "-filter_threads", "1", "-y",
     "-i", INPUT_PATH,
+    "-map", `0:v:${videoStream}`,
     "-vf", `trim=start_frame=${index}:end_frame=${index + 1},setpts=PTS-STARTPTS,format=yuv420p`,
     "-frames:v", "1",
     "-an",

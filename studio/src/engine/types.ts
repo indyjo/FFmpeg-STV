@@ -10,8 +10,10 @@ export interface Probe {
   sar: number;
   duration: number | null;
   fps: number | null;
-  /** Short codec name of the first video stream. */
+  /** Short codec name of the video stream the conversion uses. */
   videoCodec: string;
+  /** Ordinal of that stream among the file's video streams, for `0:v:N`. */
+  videoStream: number;
   /** False when one frame of that video stream could not be decoded. */
   videoSupported: boolean;
   /** Short codec name of the first audio stream, when one exists. */
@@ -44,6 +46,8 @@ export interface PictureParams {
 }
 
 export interface PictureRecord {
+  /** Ordinal of the source video stream among the file's video streams. */
+  videoStream: number;
   width: number;
   height: number;
   fps: number;
